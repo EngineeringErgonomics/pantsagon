@@ -12,10 +12,13 @@ Structured output returned by Pantsagon commands for humans and machines.
 
 | Name | Type | Required | Description |
 |---|---|---:|---|
+| `args` | `array` | no | Positional command arguments. |
 | `artifacts` | `array` | no | Artifacts produced by the command (paths, packs, commands). |
+| `command` | `string` | no | CLI command name. |
 | `diagnostics` | `array` | yes | Structured diagnostics emitted during execution. |
 | `exit_code` | `integer` | yes | Process exit code. |
 | `result_schema_version` | `integer` | yes | Schema version for the Result object. |
+| `timestamp` | `string` | no | Time the result was serialised. |
 
 ## Raw JSON
 
@@ -26,6 +29,13 @@ Structured output returned by Pantsagon commands for humans and machines.
   "additionalProperties": false,
   "description": "Structured output returned by Pantsagon commands for humans and machines.",
   "properties": {
+    "args": {
+      "description": "Positional command arguments.",
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
     "artifacts": {
       "description": "Artifacts produced by the command (paths, packs, commands).",
       "items": {
@@ -33,6 +43,10 @@ Structured output returned by Pantsagon commands for humans and machines.
         "type": "object"
       },
       "type": "array"
+    },
+    "command": {
+      "description": "CLI command name.",
+      "type": "string"
     },
     "diagnostics": {
       "description": "Structured diagnostics emitted during execution.",
@@ -46,20 +60,33 @@ Structured output returned by Pantsagon commands for humans and machines.
           "details": {
             "additionalProperties": true,
             "description": "Optional machine-readable details.",
-            "type": "object"
+            "type": [
+              "object",
+              "null"
+            ]
           },
           "hint": {
             "description": "Optional remediation hint.",
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "id": {
             "description": "Stable or deterministic diagnostic identifier.",
             "type": "string"
           },
+          "is_execution": {
+            "description": "Whether this diagnostic represents an execution failure.",
+            "type": "boolean"
+          },
           "location": {
             "additionalProperties": true,
             "description": "Optional structured location of the diagnostic.",
-            "type": "object"
+            "type": [
+              "object",
+              "null"
+            ]
           },
           "message": {
             "type": "string"
@@ -101,6 +128,11 @@ Structured output returned by Pantsagon commands for humans and machines.
       "const": 1,
       "description": "Schema version for the Result object.",
       "type": "integer"
+    },
+    "timestamp": {
+      "description": "Time the result was serialised.",
+      "format": "date-time",
+      "type": "string"
     }
   },
   "required": [

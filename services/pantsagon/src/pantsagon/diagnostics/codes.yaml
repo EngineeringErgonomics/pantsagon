@@ -13,6 +13,12 @@ codes:
     message: Repo lock file could not be parsed.
     hint: Fix invalid TOML in .pantsagon.toml.
 
+  - code: LOCK_SCHEMA_INVALID
+    severity: error
+    rule: lock.schema
+    message: Repo lock does not match its schema.
+    hint: Check the section and value shown in the diagnostic.
+
   - code: LOCK_SECTION_MISSING
     severity: error
     rule: lock.section
@@ -114,6 +120,18 @@ codes:
     rule: pack.files
     message: Pack is missing a required file.
     hint: Ensure pack.yaml and copier.yml exist in the pack directory.
+
+  - code: WORKSPACE_FAILED
+    severity: error
+    rule: workspace.io
+    message: Could not read or write workspace files.
+    hint: Check the project path and file permissions.
+
+  - code: PACK_SCHEMA_INVALID
+    severity: error
+    rule: pack.schema
+    message: Invalid pack manifest or Copier configuration.
+    hint: Check the YAML and pack schema.
 
   - code: PACK_RENDER_FAILED
     severity: error

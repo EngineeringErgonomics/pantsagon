@@ -3,23 +3,14 @@ import json
 from pathlib import Path
 
 import pytest
-from typer.testing import CliRunner
-
 from pantsagon.application.repo_lock import write_lock
 from pantsagon.entrypoints.cli import app
-
+from typer.testing import CliRunner
 
 pytestmark = pytest.mark.skipif(
     importlib.util.find_spec("copier") is None,
     reason="copier not installed",
 )
-
-
-def _repo_root() -> Path:
-    for parent in Path(__file__).resolve().parents:
-        if (parent / "packs").is_dir():
-            return parent
-    raise RuntimeError("Could not locate repo root")
 
 
 def _base_lock(repo_path: Path) -> dict:
@@ -52,13 +43,11 @@ def _base_lock(repo_path: Path) -> dict:
 def test_cli_add_service_json_output(tmp_path, monkeypatch):
     write_lock(tmp_path / ".pantsagon.toml", _base_lock(tmp_path))
     monkeypatch.chdir(tmp_path)
-    repo_root = _repo_root()
 
     runner = CliRunner()
     result = runner.invoke(
         app,
         ["add-service", "monitor-cost", "--lang", "python", "--json"],
-        env={"PANTS_BUILDROOT": str(repo_root)},
     )
     assert result.exit_code == 0
     payload = json.loads(result.stdout)

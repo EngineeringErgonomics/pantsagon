@@ -1,6 +1,6 @@
-from pathlib import Path
 import shutil
 import tempfile
+from pathlib import Path
 
 from pantsagon.adapters.errors import WorkspaceCommitError
 
@@ -14,25 +14,37 @@ class FilesystemWorkspace:
         shutil.copy2(src, dest)
 
     def begin_transaction(self) -> Path:
-        return Path(tempfile.mkdtemp(prefix="pantsagon-stage-", dir=self.root.parent))
+        parent = self.root.parent
+        while not parent.exists():
+            parent = parent.parent
+        return Path(tempfile.mkdtemp(prefix="pantsagon-stage-", dir=parent))
 
     def commit(self, stage: Path) -> None:
         created_files: list[Path] = []
         created_dirs: list[Path] = []
         overwritten_files: dict[Path, Path] = {}
-        backup_root = Path(tempfile.mkdtemp(prefix="pantsagon-backup-", dir=self.root.parent))
+        backup_root = Path(tempfile.mkdtemp(prefix="pantsagon-backup-", dir=stage.parent))
+
+        def ensure_directory(directory: Path) -> None:
+            if directory.exists():
+                if not directory.is_dir():
+                    raise NotADirectoryError(str(directory))
+                return
+            # Track each newly created ancestor for rollback, including the repo root.
+            ensure_directory(directory.parent)
+            directory.mkdir()
+            created_dirs.append(directory)
+
         try:
             for path in stage.rglob("*"):
                 rel = path.relative_to(stage)
                 dest = self.root / rel
                 if path.is_dir():
-                    if not dest.exists():
-                        dest.mkdir(parents=True, exist_ok=True)
-                        created_dirs.append(dest)
+                    ensure_directory(dest)
                 else:
-                    if not dest.parent.exists():
-                        dest.parent.mkdir(parents=True, exist_ok=True)
-                        created_dirs.append(dest.parent)
+                    ensure_directory(dest.parent)
+                    if dest.is_dir():
+                        raise IsADirectoryError(str(dest))
                     if dest.exists():
                         backup_path = backup_root / rel
                         backup_path.parent.mkdir(parents=True, exist_ok=True)

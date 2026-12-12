@@ -1,13 +1,9 @@
-# pantsagon add service
+# pantsagon add-service
 
 Add a new service skeleton into an existing Pantsagon repo.
 
 ```bash
-pantsagon add service <name> --lang python
+pantsagon add-service <name> --lang python
 ```
 
-Optional:
-
-- `--feature openapi`
-- `--feature docker`
-- `--strict`
+The service inherits the feature packs pinned in `.pantsagon.toml`. Use `--strict` to promote upgradeable warnings to errors or `--json` for a machine-readable result.

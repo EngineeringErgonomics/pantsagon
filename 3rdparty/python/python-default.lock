@@ -14,7 +14,6 @@
 //     "pytest-cov>=5.0",
 //     "pytest>=8.0",
 //     "pyyaml>=6.0",
-//     "rich>=13.7",
 //     "tomli-w>=1.0",
 //     "typer>=0.12"
 //   ],
@@ -1993,7 +1992,6 @@
     "pytest-cov>=5.0",
     "pytest>=8.0",
     "pyyaml>=6.0",
-    "rich>=13.7",
     "tomli-w>=1.0",
     "typer>=0.12"
   ],

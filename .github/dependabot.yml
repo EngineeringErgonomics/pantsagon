@@ -22,7 +22,6 @@ updates:
       runtime:
         patterns:
           - "typer"
-          - "rich"
           - "pyyaml"
           - "tomli-w"
           - "jsonschema"

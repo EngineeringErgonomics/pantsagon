@@ -4,7 +4,7 @@ import json
 import os
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import yaml
 
@@ -29,19 +29,23 @@ def bundle_roots() -> list[Path]:
 
 
 def bundled_packs_root() -> Path:
-    if buildroot := os.environ.get("PANTS_BUILDROOT"):
-        return Path(buildroot) / "packs"
+    buildroot = os.environ.get("PANTS_BUILDROOT")
     # A tests/packs directory can sit closer to the caller than the real bundle.
     fallback = None
     for root in bundle_roots():
         packs = root / "packs"
         if (packs / "_index.json").is_file():
             return packs
+        # Pants strips the packs source root from the CLI's PEX resources.
+        if (root / "_index.json").is_file() and (root / "core/pack.yaml").is_file():
+            return root
+        if buildroot and root == Path(buildroot):
+            return packs
         if fallback is None and packs.is_dir():
             fallback = packs
     if fallback is not None:
         return fallback
-    raise RuntimeError("Could not locate bundled packs directory")
+    raise FileNotFoundError("Could not locate bundled packs directory")
 
 
 def bundled_pack_path(pack_id: str) -> Path:
@@ -53,13 +57,13 @@ def load_manifest(pack_path: Path) -> dict[str, Any]:
         raw: object = yaml.safe_load((pack_path / "pack.yaml").read_text()) or {}
     except FileNotFoundError:
         return {}
-    return raw if isinstance(raw, dict) else {}
+    return cast(dict[str, Any], raw) if isinstance(raw, dict) else {}
 
 
 def required_pack_ids(manifest: dict[str, Any]) -> list[str]:
-    requires_block = manifest.get("requires")
+    requires_block: dict[str, Any] | None = manifest.get("requires")
     if isinstance(requires_block, dict):
-        raw = requires_block.get("packs")
+        raw: list[object] | None = requires_block.get("packs")
         if isinstance(raw, list):
             return [str(item) for item in raw]
     return []
@@ -84,7 +88,9 @@ def load_pack_index(path: Path) -> PackIndex:
     return PackIndex(base_packs=base_packs, languages=languages, features=features)
 
 
-def resolve_pack_ids(index: PackIndex, languages: list[str], features: list[str]) -> Result[list[str]]:
+def resolve_pack_ids(
+    index: PackIndex, languages: list[str], features: list[str]
+) -> Result[list[str]]:
     diagnostics: list[Diagnostic] = []
     packs: list[str] = []
     packs.extend(index.base_packs)

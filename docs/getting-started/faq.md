@@ -14,4 +14,4 @@ Because directory structure alone does not stop coupling. Enforcement makes the 
 
 ## Does Pantsagon run Pants during generation?
 
-Only if you ask for it (for example, `validate --exec`), to keep init fast and predictable.
+No. Run Pants goals separately in the generated repository.

@@ -6,9 +6,9 @@ on:
       - "docs/**"
       - "mkdocs.yml"
       - ".github/workflows/docs.yml"
-      - "schemas/**"
+      - "shared/contracts/schemas/**"
       - "scripts/**"
-      - "pantsagon/diagnostics/codes.yaml"
+      - "services/pantsagon/src/pantsagon/diagnostics/codes.yaml"
   push:
     branches: ["main"]
     tags: ["v*.*.*"]
@@ -16,9 +16,9 @@ on:
       - "docs/**"
       - "mkdocs.yml"
       - ".github/workflows/docs.yml"
-      - "schemas/**"
+      - "shared/contracts/schemas/**"
       - "scripts/**"
-      - "pantsagon/diagnostics/codes.yaml"
+      - "services/pantsagon/src/pantsagon/diagnostics/codes.yaml"
   workflow_dispatch: {}
 
 permissions:

@@ -19,17 +19,16 @@ pantsagon init my-repo \
 
 ```bash
 cd my-repo
-pantsagon add service billing --lang python --feature docker
+pantsagon add-service billing --lang python
 ```
 
 ## Validate
 
 ```bash
 pantsagon validate
-pantsagon validate --exec
 ```
 
 - `validate` checks structure and manifests
-- `validate --exec` runs Pants goals (lint/check/test as configured)
+- Run `pants lint ::`, `pants check ::` and `pants test ::` separately for Pants checks.
 
 See **CLI -> init** for full flags and semantics.

@@ -12,8 +12,8 @@ You use Pantsagon to generate a repository where:
 ## What you can do in v1
 
 - `pantsagon init` - create a new monorepo
-- `pantsagon add service` - add a new service skeleton
-- `pantsagon validate` - validate invariants and optionally run Pants checks
+- `pantsagon add-service` - add a new service skeleton
+- `pantsagon validate` - validate the lock, packs and service layers
 
 ## Key concepts
 

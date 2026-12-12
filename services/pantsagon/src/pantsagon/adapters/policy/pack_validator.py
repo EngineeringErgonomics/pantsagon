@@ -6,14 +6,13 @@ from typing import Any, cast
 
 import jsonschema
 import yaml
-
-from pantsagon.application.pack_index import bundle_roots
-from pantsagon.domain.diagnostics import Diagnostic, Severity, ValueLocation
+from pantsagon.application.resources import schema_path
+from pantsagon.domain.diagnostics import Diagnostic, FileLocation, Severity, ValueLocation
 from pantsagon.domain.naming import (
     validate_feature_name,
-    validate_pack_id as validate_pack_id_format,
     validate_variable_name,
 )
+from pantsagon.domain.naming import validate_pack_id as validate_pack_id_format
 from pantsagon.domain.result import Result
 from pantsagon.ports.policy_engine import PolicyEnginePort
 
@@ -21,13 +20,9 @@ Manifest = dict[str, Any]
 
 
 def _schema_path(root: Path | None = None) -> Path:
-    relative = Path("shared/contracts/schemas/pack.schema.v1.json")
     if root is not None:
-        return root / relative
-    for candidate in bundle_roots():
-        if (candidate / relative).is_file():
-            return candidate / relative
-    return Path.cwd() / relative
+        return root / "shared/contracts/schemas/pack.schema.v1.json"
+    return schema_path("pack.schema.v1.json")
 
 
 def load_manifest(pack_dir: Path) -> Manifest:
@@ -38,14 +33,17 @@ def load_manifest(pack_dir: Path) -> Manifest:
 
 
 def load_copier_vars(pack_dir: Path) -> dict[str, Any]:
-    raw: object = yaml.safe_load((pack_dir / "copier.yml").read_text()) or {}
-    data: dict[str, Any] = cast(dict[str, Any], raw) if isinstance(raw, dict) else {}
-    return {k: v for k, v in data.items() if not k.startswith("_")}
+    raw: object = yaml.safe_load((pack_dir / "copier.yml").read_text())
+    if raw is None:
+        return {}
+    if not isinstance(raw, dict) or not all(
+        isinstance(key, str) for key in cast(dict[object, object], raw)
+    ):
+        raise ValueError("copier.yml must be a mapping with string keys")
+    return {k: v for k, v in cast(Manifest, raw).items() if not k.startswith("_")}
 
 
-def validate_manifest_schema(
-    manifest: Manifest, *, root: Path | None = None
-) -> list[Diagnostic]:
+def validate_manifest_schema(manifest: Manifest, *, root: Path | None = None) -> list[Diagnostic]:
     schema_raw = json.loads(_schema_path(root).read_text())
     schema: dict[str, Any] = (
         cast(dict[str, Any], schema_raw) if isinstance(schema_raw, dict) else {}
@@ -79,8 +77,10 @@ def validate_pack_id(manifest: Manifest) -> list[Diagnostic]:
 
 def validate_feature_names(manifest: Manifest) -> list[Diagnostic]:
     diagnostics: list[Diagnostic] = []
-    provides = manifest.get("provides", {}) or {}
-    features = provides.get("features", []) or []
+    provides: dict[str, Any] | None = manifest.get("provides")
+    features: list[object] | None = provides.get("features") if isinstance(provides, dict) else None
+    if not isinstance(features, list):
+        return diagnostics
     for feature in features:
         diagnostics.extend(validate_feature_name(str(feature)))
     return diagnostics
@@ -126,7 +126,11 @@ def crosscheck_variables(manifest: Manifest, copier_vars: dict[str, Any]) -> lis
                     pack_default = item.get("default")
                     break
         copier_default = _copier_default(copier_vars.get(name)) if name in copier_vars else None
-        if pack_default is not None and copier_default is not None and copier_default != pack_default:
+        if (
+            pack_default is not None
+            and copier_default is not None
+            and copier_default != pack_default
+        ):
             diagnostics.append(
                 Diagnostic(
                     code="COPIER_DEFAULT_MISMATCH",
@@ -148,8 +152,33 @@ class PackPolicyEngine(PolicyEnginePort):
         return Result()
 
     def validate_pack(self, pack_path: Path) -> Result[Manifest]:
-        manifest = load_manifest(pack_path)
-        copier_vars = load_copier_vars(pack_path)
+        try:
+            manifest = load_manifest(pack_path)
+            copier_vars = load_copier_vars(pack_path)
+        except FileNotFoundError as exc:
+            return Result(
+                diagnostics=[
+                    Diagnostic(
+                        code="PACK_FILE_MISSING",
+                        rule="pack.files",
+                        severity=Severity.ERROR,
+                        message=f"Missing required pack file: {exc.filename}",
+                        location=FileLocation(str(exc.filename)),
+                    )
+                ]
+            )
+        except (yaml.YAMLError, ValueError) as exc:
+            return Result(
+                diagnostics=[
+                    Diagnostic(
+                        code="PACK_SCHEMA_INVALID",
+                        rule="pack.schema",
+                        severity=Severity.ERROR,
+                        message=str(exc),
+                        location=FileLocation(str(pack_path)),
+                    )
+                ]
+            )
         diagnostics: list[Diagnostic] = []
         diagnostics.extend(validate_manifest_schema(manifest, root=self._root))
         diagnostics.extend(validate_pack_id(manifest))

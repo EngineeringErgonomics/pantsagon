@@ -2,10 +2,8 @@ import importlib.util
 import json
 
 import pytest
-from typer.testing import CliRunner
-
 from pantsagon.entrypoints.cli import app
-
+from typer.testing import CliRunner
 
 pytestmark = pytest.mark.skipif(
     importlib.util.find_spec("copier") is None,

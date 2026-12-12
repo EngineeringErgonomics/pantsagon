@@ -12,6 +12,20 @@
       "const": 1,
       "description": "Schema version for the Result object."
     },
+    "command": {
+      "type": "string",
+      "description": "CLI command name."
+    },
+    "args": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "Positional command arguments."
+    },
+    "timestamp": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Time the result was serialised."
+    },
     "exit_code": {
       "type": "integer",
       "enum": [0, 2, 3, 4],
@@ -44,17 +58,21 @@
           "message": {
             "type": "string"
           },
+          "is_execution": {
+            "type": "boolean",
+            "description": "Whether this diagnostic represents an execution failure."
+          },
           "location": {
-            "type": "object",
+            "type": ["object", "null"],
             "description": "Optional structured location of the diagnostic.",
             "additionalProperties": true
           },
           "hint": {
-            "type": "string",
+            "type": ["string", "null"],
             "description": "Optional remediation hint."
           },
           "details": {
-            "type": "object",
+            "type": ["object", "null"],
             "additionalProperties": true,
             "description": "Optional machine-readable details."
           }

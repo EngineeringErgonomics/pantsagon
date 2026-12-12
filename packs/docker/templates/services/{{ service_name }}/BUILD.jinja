@@ -1,7 +1,7 @@
 pex_binary(
   name="app",
   entry_point="{{ service_pkg }}.entrypoints.main:main",
-  output_path="dist/app.pex",
+  output_path="{{ service_name }}.pex",
   dependencies=[
     "//services/{{ service_name }}/src/{{ service_pkg }}/entrypoints:entrypoints",
   ],
@@ -10,6 +10,7 @@ pex_binary(
 
 docker_image(
   name="image",
+  repository="{{ service_name }}",
   source="Dockerfile",
   dependencies=[":app"],
 )

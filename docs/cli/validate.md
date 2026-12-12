@@ -8,6 +8,5 @@ pantsagon validate
 
 Flags:
 
-- `--exec` runs configured Pants goals (lint/check/test etc.)
-- `--strict` upgrades warnings to errors
+- `--strict` upgrades eligible warnings to errors
 - `--json` outputs machine-readable Result

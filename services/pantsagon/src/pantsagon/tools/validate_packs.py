@@ -9,10 +9,10 @@ from pathlib import Path
 from typing import Any
 
 from pantsagon.adapters.errors import RendererExecutionError
-from pantsagon.adapters.policy import pack_validator
 from pantsagon.adapters.policy.pack_validator import PackPolicyEngine
 from pantsagon.adapters.renderer.copier_renderer import CopierRenderer
 from pantsagon.application.pack_validation import validate_pack
+from pantsagon.application.resources import bundled_packs_root
 from pantsagon.domain.determinism import is_deterministic
 from pantsagon.domain.diagnostics import Diagnostic, FileLocation, Severity
 from pantsagon.domain.pack import PackRef
@@ -26,13 +26,6 @@ DEFAULTS_BY_NAME: dict[str, Any] = {
     "service_pkg": "example_service",
     "service_pkg_snake": "example_service",
 }
-
-
-def _repo_root() -> Path:
-    for candidate in [Path.cwd(), *Path.cwd().parents]:
-        if (candidate / "pyproject.toml").exists():
-            return candidate
-    return Path.cwd()
 
 
 def _relative_path(path: Path, root: Path) -> str:
@@ -110,21 +103,9 @@ def _pack_dirs(packs_root: Path) -> list[Path]:
         return []
     dirs = [path for path in packs_root.iterdir() if path.is_dir()]
     candidates = [
-        path
-        for path in dirs
-        if (path / "pack.yaml").exists() or (path / "copier.yml").exists()
+        path for path in dirs if (path / "pack.yaml").exists() or (path / "copier.yml").exists()
     ]
     return sorted(candidates, key=lambda p: p.name)
-
-
-def _missing_file_diagnostic(path: Path, root: Path, filename: str) -> Diagnostic:
-    return Diagnostic(
-        code="PACK_FILE_MISSING",
-        rule="pack.files",
-        severity=Severity.ERROR,
-        message=f"Missing required pack file: {filename}",
-        location=FileLocation(_relative_path(path / filename, root)),
-    )
 
 
 def _render_failed_diagnostic(
@@ -148,40 +129,21 @@ def validate_bundled_packs(
     render_enabled: bool,
     quiet: bool,
 ) -> Result[dict[str, Any]]:
-    root = _repo_root()
-    engine = PackPolicyEngine(root=root)
+    root = packs_root.parent
+    # A custom bundle can supply its own schema. A PEX uses stripped paths.
+    has_schema = (root / "shared/contracts/schemas/pack.schema.v1.json").is_file()
+    engine = PackPolicyEngine(root=root if has_schema else None)
     renderer = CopierRenderer()
     diagnostics: list[Diagnostic] = []
     artifacts: list[dict[str, Any]] = []
 
     for pack_dir in _pack_dirs(packs_root):
-        pack_diags: list[Diagnostic] = []
-        missing: list[str] = []
-        if not (pack_dir / "pack.yaml").exists():
-            missing.append("pack.yaml")
-        if not (pack_dir / "copier.yml").exists():
-            missing.append("copier.yml")
-        for filename in missing:
-            diag = _missing_file_diagnostic(pack_dir, root, filename)
-            pack_diags.append(diag)
-            diagnostics.append(diag)
-
-        manifest: dict[str, Any] = {}
-        pack_id = pack_dir.name
-        pack_version = "unknown"
-        if (pack_dir / "pack.yaml").exists():
-            manifest = pack_validator.load_manifest(pack_dir)
-            pack_id = str(manifest.get("id", pack_dir.name))
-            pack_version = str(manifest.get("version", "unknown"))
-        if not missing:
-            result = validate_pack(pack_dir, engine)
-            manifest = result.value or manifest
-            pack_diags.extend(result.diagnostics)
-            diagnostics.extend(result.diagnostics)
-        elif manifest:
-            schema_diags = pack_validator.validate_manifest_schema(manifest, root=root)
-            pack_diags.extend(schema_diags)
-            diagnostics.extend(schema_diags)
+        result = validate_pack(pack_dir, engine)
+        manifest = result.value or {}
+        pack_id = str(manifest.get("id", pack_dir.name))
+        pack_version = str(manifest.get("version", "unknown"))
+        pack_diags = result.diagnostics
+        diagnostics.extend(pack_diags)
 
         has_validation_errors = any(
             d.severity == Severity.ERROR for d in pack_diags if not d.is_execution
@@ -197,7 +159,9 @@ def validate_bundled_packs(
         elif has_validation_errors and not render_on_validation_error:
             render_skipped = True
 
-        if not render_skipped and not missing:
+        if result.value is None:
+            render_skipped = True
+        if not render_skipped:
             answers = _build_answers(manifest)
             with tempfile.TemporaryDirectory() as tempdir:
                 request = RenderRequest(
@@ -210,8 +174,9 @@ def validate_bundled_packs(
                 try:
                     if quiet:
                         with open(os.devnull, "w", encoding="utf-8") as devnull:
-                            with contextlib.redirect_stdout(devnull), contextlib.redirect_stderr(
-                                devnull
+                            with (
+                                contextlib.redirect_stdout(devnull),
+                                contextlib.redirect_stderr(devnull),
                             ):
                                 renderer.render(request)
                     else:
@@ -247,9 +212,7 @@ def _build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Attempt render even if validation fails",
     )
-    render_group.add_argument(
-        "--no-render", action="store_true", help="Skip rendering entirely"
-    )
+    render_group.add_argument("--no-render", action="store_true", help="Skip rendering entirely")
     return parser
 
 
@@ -260,7 +223,7 @@ def main(argv: list[str] | None = None) -> int:
         parser.error("--bundled is required in v1")
 
     result = validate_bundled_packs(
-        packs_root=_repo_root() / "packs",
+        packs_root=bundled_packs_root(),
         render_on_validation_error=args.render_on_validation_error,
         render_enabled=not args.no_render,
         quiet=args.quiet or args.json,

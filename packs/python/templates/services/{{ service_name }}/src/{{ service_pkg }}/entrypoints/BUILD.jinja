@@ -1,6 +1,11 @@
-__dependents_rules__ = [
-  {"type": "tag", "tag": "entrypoint-consumer"},
-]
+__dependents_rules__(
+  (
+    "*",
+    "//services/{{ service_name }}/src/{{ service_pkg }}/entrypoints/**",
+    {"tags": ["entrypoint-consumer"]},
+    "!*",
+  ),
+)
 
 python_sources(
   name="entrypoints",

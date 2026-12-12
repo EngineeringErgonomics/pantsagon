@@ -23,6 +23,7 @@ backend_packages = [
 
 [source]
 root_patterns = [
+  "/tests",
   "shared/**/src",
   "services/**/src",
   "tools/**/src",

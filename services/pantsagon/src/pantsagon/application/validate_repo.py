@@ -258,8 +258,11 @@ def validate_repo(
             )
             continue
         if "pantsagon.python" in pack_ids:
+            # Copier nests Python layers in a package. Older repos use a flat layout.
+            package = svc_root / "src" / svc_name.replace("-", "_")
+            layer_root = package if package.is_dir() else svc_root
             for layer in ("domain", "ports", "application", "adapters", "entrypoints"):
-                layer_path = svc_root / layer
+                layer_path = layer_root / layer
                 if not layer_path.exists():
                     diagnostics.append(
                         Diagnostic(

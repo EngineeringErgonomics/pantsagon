@@ -1,6 +1,6 @@
 import tomllib
-from pathlib import Path
 
+import pytest
 import tomli_w
 
 from pantsagon.application.init_repo import init_repo
@@ -41,3 +41,18 @@ def test_validate_repo_pack_not_found(tmp_path):
 
     result = validate_repo(repo_path=tmp_path)
     assert any(d.code == "PACK_NOT_FOUND" for d in result.diagnostics)
+
+
+@pytest.mark.parametrize("layout", ["src/monitor_cost", "."])
+def test_validate_python_layers_in_generated_and_flat_layouts(tmp_path, layout):
+    init_repo(tmp_path, ["python"], ["monitor-cost"], [], renderer="copier")
+    root = tmp_path / "services/monitor-cost" / layout
+    for layer in ("domain", "ports", "application", "adapters", "entrypoints"):
+        (root / layer).mkdir(parents=True)
+    assert validate_repo(tmp_path).exit_code == 0
+
+    (root / "domain").rmdir()
+    result = validate_repo(tmp_path)
+    assert result.exit_code == 2
+    assert [d.code for d in result.diagnostics] == ["REPO_LAYER_MISSING"]
+    assert result.diagnostics[0].location.path == str(root / "domain")

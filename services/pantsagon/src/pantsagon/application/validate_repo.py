@@ -42,6 +42,11 @@ def _maybe_warn_feature_shadow(feature: str, pack_ids: set[str]) -> Diagnostic |
     return None
 
 
+def _missing_layers(root: Path) -> list[Path]:
+    layers = ("domain", "ports", "application", "adapters", "entrypoints")
+    return [root / layer for layer in layers if not (root / layer).is_dir()]
+
+
 def validate_repo(
     repo_path: Path,
     strict: bool | None = None,
@@ -258,21 +263,21 @@ def validate_repo(
             )
             continue
         if "pantsagon.python" in pack_ids:
-            # Copier nests Python layers in a package. Older repos use a flat layout.
+            # Check each layout as a whole. Report gaps in the closest match.
             package = svc_root / "src" / svc_name.replace("-", "_")
-            layer_root = package if package.is_dir() else svc_root
-            for layer in ("domain", "ports", "application", "adapters", "entrypoints"):
-                layer_path = layer_root / layer
-                if not layer_path.exists():
-                    diagnostics.append(
-                        Diagnostic(
-                            code="REPO_LAYER_MISSING",
-                            rule="repo.layer.exists",
-                            severity=Severity.ERROR,
-                            message=f"Missing layer directory {layer} for service {svc_name}",
-                            location=FileLocation(str(layer_path)),
-                        )
+            missing = _missing_layers(svc_root)
+            if missing and package.is_dir():
+                missing = min(_missing_layers(package), missing, key=len)
+            for layer_path in missing:
+                diagnostics.append(
+                    Diagnostic(
+                        code="REPO_LAYER_MISSING",
+                        rule="repo.layer.exists",
+                        severity=Severity.ERROR,
+                        message=f"Missing layer directory {layer_path.name} for service {svc_name}",
+                        location=FileLocation(str(layer_path)),
                     )
+                )
 
     if isinstance(selection, dict):
         languages = [str(item) for item in lock_list(selection.get("languages"))]

@@ -56,3 +56,20 @@ def test_validate_python_layers_in_generated_and_flat_layouts(tmp_path, layout):
     assert result.exit_code == 2
     assert [d.code for d in result.diagnostics] == ["REPO_LAYER_MISSING"]
     assert result.diagnostics[0].location.path == str(root / "domain")
+
+
+def test_flat_layers_can_coexist_with_a_package_but_cannot_be_split(tmp_path):
+    init_repo(tmp_path, ["python"], ["monitor-cost"], [], renderer="copier")
+    service = tmp_path / "services/monitor-cost"
+    package = service / "src/monitor_cost"
+    package.mkdir(parents=True)
+    (package / "__init__.py").touch()
+    for layer in ("domain", "ports", "application", "adapters", "entrypoints"):
+        (service / layer).mkdir()
+    assert validate_repo(tmp_path).exit_code == 0
+
+    (service / "domain").rename(package / "domain")
+    result = validate_repo(tmp_path)
+    assert result.exit_code == 2
+    assert [d.code for d in result.diagnostics] == ["REPO_LAYER_MISSING"]
+    assert result.diagnostics[0].location.path == str(service / "domain")

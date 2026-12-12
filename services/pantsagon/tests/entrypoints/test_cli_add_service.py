@@ -1,10 +1,8 @@
 import importlib.util
 
 import pytest
-from typer.testing import CliRunner
-
 from pantsagon.entrypoints.cli import app
-
+from typer.testing import CliRunner
 
 pytestmark = pytest.mark.skipif(
     importlib.util.find_spec("copier") is None,
@@ -25,10 +23,4 @@ def test_cli_add_service_renders_scoped_files(service_repo, monkeypatch):
     service_root = service_repo / "services" / "monitor-cost"
     assert (service_root / "src" / "monitor_cost" / "domain").exists()
     assert (service_root / "Dockerfile").exists()
-    assert (
-        service_repo
-        / "shared"
-        / "contracts"
-        / "openapi"
-        / "monitor-cost.yaml"
-    ).exists()
+    assert (service_repo / "shared" / "contracts" / "openapi" / "monitor-cost.yaml").exists()

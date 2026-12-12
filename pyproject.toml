@@ -25,3 +25,10 @@ pantsagon = "pantsagon.entrypoints.cli:app"
 addopts = "-q --import-mode=importlib"
 pythonpath = ["services/pantsagon/src", "tools/forbidden_imports/src", "scripts", "."]
 asyncio_default_fixture_loop_scope = "function"
+
+[tool.hatch.build.targets.wheel]
+packages = ["services/pantsagon/src/pantsagon"]
+
+[tool.hatch.build.targets.wheel.force-include]
+"packs" = "pantsagon/packs"
+"shared/contracts/schemas" = "pantsagon/shared/contracts/schemas"

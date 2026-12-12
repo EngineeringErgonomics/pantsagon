@@ -1,16 +1,24 @@
 from __future__ import annotations
 
-from pathlib import Path
 import shutil
 import tempfile
+from pathlib import Path
 from typing import Any
 
-from pantsagon.application.pack_index import bundle_roots
+from pantsagon.application.pack_index import (
+    bundled_pack_path,
+    bundled_packs_root,
+    load_pack_index,
+    resolve_pack_ids,
+)
+from pantsagon.application.rendering import render_pack
 from pantsagon.application.repo_lock import (
     effective_strict,
     lock_list,
     project_reserved_services,
     read_lock,
+    validate_lock,
+    validate_pin,
     write_lock,
 )
 from pantsagon.domain.diagnostics import Diagnostic, Severity
@@ -19,34 +27,21 @@ from pantsagon.domain.pack import PackRef
 from pantsagon.domain.result import Result
 from pantsagon.domain.strictness import apply_strictness
 from pantsagon.ports.policy_engine import PolicyEnginePort
-from pantsagon.ports.renderer import RenderRequest, RendererPort
+from pantsagon.ports.renderer import RendererPort, RenderRequest
 from pantsagon.ports.workspace import WorkspacePort
-
 
 OPENAPI_PACK_ID = "pantsagon.openapi"
 
 
-def _bundled_pack_path(pack_id: str) -> Path | None:
-    pack_name = pack_id.split(".")[-1]
-    for root in bundle_roots():
-        candidate = root / "packs" / pack_name
-        if candidate.exists():
-            return candidate
-    return None
-
-
 def _build_answers(lock: dict[str, Any], repo_path: Path, name: str) -> dict[str, Any]:
-    resolved = lock.get("resolved") if isinstance(lock.get("resolved"), dict) else {}
-    existing = (
-        resolved.get("answers") if isinstance(resolved.get("answers"), dict) else {}
-    )
+    existing: dict[str, Any] = lock["resolved"].get("answers", {})
     answers = dict(existing)
     service_pkg = name.replace("-", "_")
     service_packages: dict[str, str] = {}
     if isinstance(existing.get("service_packages"), dict):
         service_packages = dict(existing.get("service_packages", {}))
     service_packages[name] = service_pkg
-    answers.setdefault("repo_name", repo_path.name)
+    answers.setdefault("repo_name", repo_path.resolve().name)
     answers["service_name"] = name
     answers["service_pkg"] = service_pkg
     answers["service_packages"] = service_packages
@@ -60,8 +55,8 @@ def _resolve_pack_path(
     pack_id = str(entry.get("id") or "")
     source = str(entry.get("source") or "")
     if source == "bundled":
-        pack_path = _bundled_pack_path(pack_id)
-        if pack_path is None or not pack_path.exists():
+        pack_path = bundled_pack_path(pack_id)
+        if not pack_path.exists():
             diagnostics.append(
                 Diagnostic(
                     code="PACK_NOT_FOUND",
@@ -194,21 +189,7 @@ def add_service(
         )
         return Result(diagnostics=apply_strictness(diagnostics, strict_enabled))
 
-    selection = lock.get("selection") if isinstance(lock.get("selection"), dict) else {}
-    existing_services = lock_list(selection.get("services"))
-    if name in existing_services:
-        diagnostics.append(
-            Diagnostic(
-                code="SERVICE_EXISTS",
-                rule="service.name",
-                severity=Severity.ERROR,
-                message="Service already exists",
-            )
-        )
-        return Result(diagnostics=apply_strictness(diagnostics, strict_enabled))
-
-    resolved = lock.get("resolved")
-    if not isinstance(resolved, dict):
+    if not isinstance(lock.get("resolved"), dict):
         diagnostics.append(
             Diagnostic(
                 code="LOCK_SECTION_MISSING",
@@ -219,48 +200,38 @@ def add_service(
         )
         return Result(diagnostics=apply_strictness(diagnostics, strict_enabled))
 
-    raw_packs = resolved.get("packs")
-    packs = lock_list(raw_packs)
-    if not packs:
+    diagnostics.extend(validate_lock(lock))
+    if any(d.severity == Severity.ERROR for d in diagnostics):
+        return Result(diagnostics=diagnostics)
+
+    selection: dict[str, Any] = lock.get("selection", {})
+    existing_services = lock_list(selection.get("services"))
+    if name in existing_services:
         diagnostics.append(
             Diagnostic(
-                code="LOCK_SECTION_MISSING",
-                rule="lock.section",
+                code="SERVICE_EXISTS",
+                rule="service.name",
                 severity=Severity.ERROR,
-                message="Missing [resolved.packs] entries in .pantsagon.toml",
+                message="Service already exists",
             )
         )
-        return Result(diagnostics=apply_strictness(diagnostics, strict_enabled))
+        return Result(diagnostics=diagnostics)
 
-    pack_entries: list[dict[str, Any]] = []
-    pack_ids: set[str] = set()
-    for entry in packs:
-        if not isinstance(entry, dict):
-            diagnostics.append(
-                Diagnostic(
-                    code="LOCK_PACK_INVALID",
-                    rule="lock.resolved.packs",
-                    severity=Severity.ERROR,
-                    message="Pack entry must be a table",
-                )
+    resolved: dict[str, Any] = lock["resolved"]
+    pack_entries: list[dict[str, Any]] = resolved["packs"]
+    pack_ids = {entry["id"] for entry in pack_entries}
+    index = load_pack_index(bundled_packs_root() / "_index.json")
+    language = resolve_pack_ids(index, languages=[lang], features=[])
+    diagnostics.extend(language.diagnostics)
+    if not language.diagnostics and not set(language.value or []).issubset(pack_ids):
+        diagnostics.append(
+            Diagnostic(
+                code="PACK_MISSING_REQUIRED",
+                rule="pack.requires.packs",
+                severity=Severity.ERROR,
+                message=f"No pinned pack for language: {lang}",
             )
-            continue
-        pack_id = entry.get("id")
-        version = entry.get("version")
-        source = entry.get("source")
-        if not pack_id or not version or not source:
-            diagnostics.append(
-                Diagnostic(
-                    code="LOCK_PACK_INVALID",
-                    rule="lock.resolved.packs",
-                    severity=Severity.ERROR,
-                    message="Pack entry must include id, version, and source",
-                )
-            )
-            continue
-        pack_entries.append(entry)
-        pack_ids.add(str(pack_id))
-
+        )
     if any(d.severity == Severity.ERROR for d in diagnostics):
         return Result(diagnostics=apply_strictness(diagnostics, strict_enabled))
 
@@ -294,35 +265,25 @@ def add_service(
                 return Result(diagnostics=apply_strictness(diagnostics, strict_enabled))
 
             validation = engine.validate_pack(pack_path)
-            diagnostics.extend(validation.diagnostics)
-            if any(d.severity == Severity.ERROR for d in validation.diagnostics):
-                return Result(diagnostics=apply_strictness(diagnostics, strict_enabled))
+            diagnostics.extend(apply_strictness(validation.diagnostics, strict_enabled))
+            if any(d.severity == Severity.ERROR for d in diagnostics):
+                return Result(diagnostics=diagnostics)
+
+            pin_errors = validate_pin(entry, validation.value or {})
+            if pin_errors:
+                return Result(diagnostics=diagnostics + pin_errors)
 
             with tempfile.TemporaryDirectory() as tempdir:
                 request = RenderRequest(
-                    pack=PackRef(
-                        id=pack_id, version=version, source=str(entry.get("source"))
-                    ),
+                    pack=PackRef(id=pack_id, version=version, source=entry["source"]),
                     pack_path=pack_path,
                     staging_dir=Path(tempdir),
                     answers=answers,
                     allow_hooks=allow_hooks,
                 )
-                try:
-                    renderer.render(request)
-                except Exception as exc:
-                    diagnostics.append(
-                        Diagnostic(
-                            code="PACK_RENDER_FAILED",
-                            rule="pack.render",
-                            severity=Severity.ERROR,
-                            message=str(exc),
-                            is_execution=True,
-                        )
-                    )
-                    return Result(
-                        diagnostics=apply_strictness(diagnostics, strict_enabled)
-                    )
+                errors = render_pack(renderer, request)
+                if errors:
+                    return Result(diagnostics=diagnostics + errors)
 
                 _copy_service_scoped(
                     Path(tempdir),
@@ -332,13 +293,14 @@ def add_service(
                     allow_openapi,
                 )
 
-        selection = dict(selection)
-        selection_services = list(existing_services)
-        selection_services.append(name)
-        selection["services"] = selection_services
+        selection["services"] = [*existing_services, name]
         lock["selection"] = selection
-        resolved["answers"] = answers
-        lock["resolved"] = resolved
+        # Service-specific render answers must not change the primary service.
+        saved_answers: dict[str, Any] = resolved.setdefault("answers", {})
+        saved_answers.setdefault("repo_name", answers["repo_name"])
+        primary = saved_answers.setdefault("service_name", name)
+        saved_answers.setdefault("service_pkg", str(primary).replace("-", "_"))
+        saved_answers["service_packages"] = answers["service_packages"]
         write_lock(stage / ".pantsagon.toml", lock)
         workspace_impl.commit(stage)
         return Result(diagnostics=apply_strictness(diagnostics, strict_enabled))

@@ -1,6 +1,6 @@
-__dependents_rules__ = [
-  {"type": "tag", "tag": "svc:{{ service_name }}"},
-]
+__dependents_rules__(
+  ("*", {"tags": ["svc:{{ service_name }}"]}, "!*"),
+)
 
 python_sources(
   name="domain",

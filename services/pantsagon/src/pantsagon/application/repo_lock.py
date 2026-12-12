@@ -6,14 +6,86 @@ from datetime import date, time
 from pathlib import Path
 from typing import Any, cast
 
+import jsonschema
+
+from pantsagon.application.resources import schema_path
 from pantsagon.domain.diagnostics import Diagnostic, FileLocation, Severity
+from pantsagon.domain.naming import validate_pack_id
 from pantsagon.domain.result import Result
 
 LockDict = dict[str, Any]
 
 
+def validate_lock(lock: LockDict) -> list[Diagnostic]:
+    schema = json.loads(schema_path("repo-lock.schema.v1.json").read_text())
+    try:
+        jsonschema.validate(lock, schema)
+    except jsonschema.ValidationError as exc:
+        return [
+            Diagnostic(
+                code="LOCK_SCHEMA_INVALID",
+                rule="lock.schema",
+                severity=Severity.ERROR,
+                message=f"{exc.json_path}: {exc.message}",
+            )
+        ]
+    entries = lock["resolved"]["packs"]
+    if not entries:
+        return [
+            Diagnostic(
+                code="LOCK_SECTION_MISSING",
+                rule="lock.section",
+                severity=Severity.ERROR,
+                message="Missing [resolved.packs] entries in .pantsagon.toml",
+            )
+        ]
+
+    diagnostics: list[Diagnostic] = []
+    seen: set[str] = set()
+    for entry in entries:
+        pack_id = entry["id"]
+        diagnostics.extend(validate_pack_id(pack_id))
+        if not entry["version"]:
+            diagnostics.append(
+                Diagnostic(
+                    code="LOCK_PACK_INVALID",
+                    rule="lock.resolved.packs",
+                    severity=Severity.ERROR,
+                    message=f"Missing pack version: {pack_id}",
+                )
+            )
+        if pack_id in seen:
+            diagnostics.append(
+                Diagnostic(
+                    code="LOCK_PACK_DUPLICATE",
+                    rule="lock.resolved.packs",
+                    severity=Severity.ERROR,
+                    message=f"Duplicate pack id: {pack_id}",
+                )
+            )
+        seen.add(pack_id)
+    return diagnostics
+
+
+def validate_pin(entry: LockDict, manifest: LockDict) -> list[Diagnostic]:
+    expected = f"{entry['id']}@{entry['version']}"
+    actual = f"{manifest.get('id')}@{manifest.get('version')}"
+    if entry["id"] == manifest.get("id") and entry["version"] == manifest.get(
+        "version"
+    ):
+        return []
+    return [
+        Diagnostic(
+            code="LOCK_PACK_INVALID",
+            rule="lock.resolved.packs",
+            severity=Severity.ERROR,
+            message=f"Expected pinned pack {expected}, found {actual}",
+        )
+    ]
+
+
 def lock_list(value: Any) -> list[Any]:
-    return list(value) if isinstance(value, list) else []
+    return list(cast(list[Any], value)) if isinstance(value, list) else []
 
 
 def read_lock(path: Path) -> Result[LockDict]:
@@ -96,11 +168,22 @@ def effective_strict(cli_strict: bool | None, lock: LockDict | None) -> bool:
         return cli_strict
     if lock is None:
         return False
-    return bool(lock.get("settings", {}).get("strict", False))
+    settings: LockDict | None = lock.get("settings")
+    return isinstance(settings, dict) and settings.get("strict") is True
 
 
 def project_reserved_services(lock: LockDict | None) -> set[str]:
     if not lock:
         return set()
-    naming = lock.get("settings", {}).get("naming", {})
-    return set(naming.get("reserved_services", []) or [])
+    settings: LockDict | None = lock.get("settings")
+    naming: LockDict | None = (
+        settings.get("naming") if isinstance(settings, dict) else None
+    )
+    reserved: list[object] | None = (
+        naming.get("reserved_services") if isinstance(naming, dict) else None
+    )
+    return (
+        {s for s in reserved if isinstance(s, str)}
+        if isinstance(reserved, list)
+        else set()
+    )

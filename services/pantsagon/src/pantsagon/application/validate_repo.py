@@ -16,6 +16,8 @@ from pantsagon.application.repo_lock import (
     lock_list,
     project_reserved_services,
     read_lock,
+    validate_lock,
+    validate_pin,
 )
 from pantsagon.domain.diagnostics import (
     Diagnostic,
@@ -26,7 +28,6 @@ from pantsagon.domain.diagnostics import (
 from pantsagon.domain.naming import (
     BUILTIN_RESERVED_SERVICES,
     validate_feature_name,
-    validate_pack_id,
     validate_service_name,
 )
 from pantsagon.domain.result import Result
@@ -75,8 +76,7 @@ def validate_repo(
                 message="Missing [tool] section in .pantsagon.toml",
             )
         )
-    resolved = lock.get("resolved")
-    if not isinstance(resolved, dict):
+    if not isinstance(lock.get("resolved"), dict):
         diagnostics.append(
             Diagnostic(
                 code="LOCK_SECTION_MISSING",
@@ -87,66 +87,12 @@ def validate_repo(
         )
         return Result(diagnostics=apply_strictness(diagnostics, strict_enabled))
 
-    raw_packs = resolved.get("packs")
-    packs = lock_list(raw_packs)
-    if not packs:
-        diagnostics.append(
-            Diagnostic(
-                code="LOCK_SECTION_MISSING",
-                rule="lock.section",
-                severity=Severity.ERROR,
-                message="Missing [resolved.packs] entries in .pantsagon.toml",
-            )
-        )
-        return Result(diagnostics=apply_strictness(diagnostics, strict_enabled))
-
-    pack_ids: list[str] = []
-    pack_entries: list[dict[str, Any]] = []
-    seen: set[str] = set()
-    for entry in packs:
-        if not isinstance(entry, dict):
-            diagnostics.append(
-                Diagnostic(
-                    code="LOCK_PACK_INVALID",
-                    rule="lock.resolved.packs",
-                    severity=Severity.ERROR,
-                    message="Pack entry must be a table",
-                )
-            )
-            continue
-        pack_id = entry.get("id")
-        version = entry.get("version")
-        source = entry.get("source")
-        if not pack_id or not version or not source:
-            diagnostics.append(
-                Diagnostic(
-                    code="LOCK_PACK_INVALID",
-                    rule="lock.resolved.packs",
-                    severity=Severity.ERROR,
-                    message="Pack entry must include id, version, and source",
-                )
-            )
-            continue
-        pack_id = str(pack_id)
-        diagnostics.extend(validate_pack_id(pack_id))
-        if pack_id in seen:
-            diagnostics.append(
-                Diagnostic(
-                    code="LOCK_PACK_DUPLICATE",
-                    rule="lock.resolved.packs",
-                    severity=Severity.ERROR,
-                    message=f"Duplicate pack id: {pack_id}",
-                )
-            )
-            continue
-        seen.add(pack_id)
-        pack_ids.append(pack_id)
-        pack_entries.append(entry)
-
+    diagnostics.extend(validate_lock(lock))
     if any(d.severity == Severity.ERROR for d in diagnostics):
-        return Result(diagnostics=apply_strictness(diagnostics, strict_enabled))
+        return Result(diagnostics=diagnostics)
 
-    pack_id_set = set(pack_ids)
+    pack_entries: list[dict[str, Any]] = lock["resolved"]["packs"]
+    pack_ids = {entry["id"] for entry in pack_entries}
     for entry in pack_entries:
         pack_id = str(entry.get("id"))
         source = str(entry.get("source"))
@@ -206,11 +152,14 @@ def validate_repo(
         if policy_engine is not None:
             manifest_result = policy_engine.validate_pack(pack_path)
             diagnostics.extend(manifest_result.diagnostics)
+            if manifest_result.exit_code:
+                continue
             if isinstance(manifest_result.value, dict):
                 manifest = manifest_result.value
         if not manifest:
             manifest = load_manifest(pack_path)
 
+        diagnostics.extend(validate_pin(entry, manifest))
         compatibility = manifest.get("compatibility")
         if compatibility is not None and not isinstance(compatibility, dict):
             diagnostics.append(
@@ -238,7 +187,7 @@ def validate_repo(
             raw_features = provides.get("features")
             for feature in lock_list(raw_features):
                 diagnostics.extend(validate_feature_name(str(feature)))
-                shadow = _maybe_warn_feature_shadow(str(feature), pack_id_set)
+                shadow = _maybe_warn_feature_shadow(str(feature), pack_ids)
                 if shadow:
                     diagnostics.append(shadow)
 
@@ -264,7 +213,7 @@ def validate_repo(
             validate_service_name(svc_name, BUILTIN_RESERVED_SERVICES, reserved)
         )
         svc_root = repo_path / "services" / svc_name
-        if not svc_root.exists():
+        if not svc_root.is_dir():
             diagnostics.append(
                 Diagnostic(
                     code="REPO_SERVICE_MISSING",
@@ -278,10 +227,10 @@ def validate_repo(
         if "pantsagon.python" in pack_ids:
             # Check each layout as a whole. Report gaps in the closest match.
             package = svc_root / "src" / svc_name.replace("-", "_")
-            missing = _missing_layers(svc_root)
-            if missing and package.is_dir():
-                missing = min(_missing_layers(package), missing, key=len)
-            for layer_path in missing:
+            missing_layers = _missing_layers(svc_root)
+            if missing_layers and package.is_dir():
+                missing_layers = min(_missing_layers(package), missing_layers, key=len)
+            for layer_path in missing_layers:
                 diagnostics.append(
                     Diagnostic(
                         code="REPO_LAYER_MISSING",
@@ -297,7 +246,7 @@ def validate_repo(
         features = [str(item) for item in lock_list(selection.get("features"))]
         for feature in features:
             diagnostics.extend(validate_feature_name(feature))
-            shadow = _maybe_warn_feature_shadow(feature, pack_id_set)
+            shadow = _maybe_warn_feature_shadow(feature, pack_ids)
             if shadow:
                 diagnostics.append(shadow)
         index_path = bundled_packs_root() / "_index.json"
@@ -309,8 +258,8 @@ def validate_repo(
             diagnostics.extend(selection_result.diagnostics)
             expected = set(selection_result.value or [])
             if expected:
-                missing = sorted(expected - set(pack_ids))
-                extra = sorted(set(pack_ids) - expected)
+                missing = sorted(expected - pack_ids)
+                extra = sorted(pack_ids - expected)
                 if missing or extra:
                     diagnostics.append(
                         Diagnostic(

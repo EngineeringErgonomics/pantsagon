@@ -24,6 +24,7 @@ backend_packages = [
 [source]
 # Keep paths inside packs/*/templates intact when bundling the CLI.
 root_patterns = [
+  "/tests",
   "/shared/**/src",
   "/services/**/src",
   "/tools/**/src",

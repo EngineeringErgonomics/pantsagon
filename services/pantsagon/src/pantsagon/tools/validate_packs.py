@@ -103,7 +103,9 @@ def _pack_dirs(packs_root: Path) -> list[Path]:
         return []
     dirs = [path for path in packs_root.iterdir() if path.is_dir()]
     candidates = [
-        path for path in dirs if (path / "pack.yaml").exists() or (path / "copier.yml").exists()
+        path
+        for path in dirs
+        if (path / "pack.yaml").exists() or (path / "copier.yml").exists()
     ]
     return sorted(candidates, key=lambda p: p.name)
 
@@ -212,7 +214,9 @@ def _build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Attempt render even if validation fails",
     )
-    render_group.add_argument("--no-render", action="store_true", help="Skip rendering entirely")
+    render_group.add_argument(
+        "--no-render", action="store_true", help="Skip rendering entirely"
+    )
     return parser
 
 

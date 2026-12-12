@@ -7,7 +7,12 @@ from typing import Any, cast
 import jsonschema
 import yaml
 from pantsagon.application.resources import schema_path
-from pantsagon.domain.diagnostics import Diagnostic, FileLocation, Severity, ValueLocation
+from pantsagon.domain.diagnostics import (
+    Diagnostic,
+    FileLocation,
+    Severity,
+    ValueLocation,
+)
 from pantsagon.domain.naming import (
     validate_feature_name,
     validate_variable_name,
@@ -43,7 +48,9 @@ def load_copier_vars(pack_dir: Path) -> dict[str, Any]:
     return {k: v for k, v in cast(Manifest, raw).items() if not k.startswith("_")}
 
 
-def validate_manifest_schema(manifest: Manifest, *, root: Path | None = None) -> list[Diagnostic]:
+def validate_manifest_schema(
+    manifest: Manifest, *, root: Path | None = None
+) -> list[Diagnostic]:
     schema_raw = json.loads(_schema_path(root).read_text())
     schema: dict[str, Any] = (
         cast(dict[str, Any], schema_raw) if isinstance(schema_raw, dict) else {}
@@ -78,7 +85,9 @@ def validate_pack_id(manifest: Manifest) -> list[Diagnostic]:
 def validate_feature_names(manifest: Manifest) -> list[Diagnostic]:
     diagnostics: list[Diagnostic] = []
     provides: dict[str, Any] | None = manifest.get("provides")
-    features: list[object] | None = provides.get("features") if isinstance(provides, dict) else None
+    features: list[object] | None = (
+        provides.get("features") if isinstance(provides, dict) else None
+    )
     if not isinstance(features, list):
         return diagnostics
     for feature in features:
@@ -97,7 +106,9 @@ def validate_variable_names(manifest: Manifest) -> list[Diagnostic]:
     return diagnostics
 
 
-def crosscheck_variables(manifest: Manifest, copier_vars: dict[str, Any]) -> list[Diagnostic]:
+def crosscheck_variables(
+    manifest: Manifest, copier_vars: dict[str, Any]
+) -> list[Diagnostic]:
     raw_variables: object = manifest.get("variables", [])
     variables: list[dict[str, Any]] = []
     if isinstance(raw_variables, list):
@@ -125,7 +136,9 @@ def crosscheck_variables(manifest: Manifest, copier_vars: dict[str, Any]) -> lis
                 if isinstance(item, dict) and item.get("name") == name:
                     pack_default = item.get("default")
                     break
-        copier_default = _copier_default(copier_vars.get(name)) if name in copier_vars else None
+        copier_default = (
+            _copier_default(copier_vars.get(name)) if name in copier_vars else None
+        )
         if (
             pack_default is not None
             and copier_default is not None

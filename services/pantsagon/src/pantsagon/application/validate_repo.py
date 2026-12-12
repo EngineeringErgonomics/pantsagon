@@ -19,7 +19,12 @@ from pantsagon.application.repo_lock import (
     validate_lock,
     validate_pin,
 )
-from pantsagon.domain.diagnostics import Diagnostic, FileLocation, Severity, ValueLocation
+from pantsagon.domain.diagnostics import (
+    Diagnostic,
+    FileLocation,
+    Severity,
+    ValueLocation,
+)
 from pantsagon.domain.naming import (
     BUILTIN_RESERVED_SERVICES,
     validate_feature_name,
@@ -117,7 +122,11 @@ def validate_repo(
                 )
                 continue
             location_path = Path(str(location))
-            pack_path = location_path if location_path.is_absolute() else repo_path / location_path
+            pack_path = (
+                location_path
+                if location_path.is_absolute()
+                else repo_path / location_path
+            )
             if not pack_path.exists():
                 diagnostics.append(
                     Diagnostic(
@@ -194,11 +203,15 @@ def validate_repo(
                 )
 
     selection = lock.get("selection") if isinstance(lock.get("selection"), dict) else {}
-    services = lock_list(selection.get("services")) if isinstance(selection, dict) else []
+    services = (
+        lock_list(selection.get("services")) if isinstance(selection, dict) else []
+    )
     reserved = project_reserved_services(lock)
     for svc in services:
         svc_name = str(svc)
-        diagnostics.extend(validate_service_name(svc_name, BUILTIN_RESERVED_SERVICES, reserved))
+        diagnostics.extend(
+            validate_service_name(svc_name, BUILTIN_RESERVED_SERVICES, reserved)
+        )
         svc_root = repo_path / "services" / svc_name
         if not svc_root.is_dir():
             diagnostics.append(
@@ -239,7 +252,9 @@ def validate_repo(
         index_path = bundled_packs_root() / "_index.json"
         if index_path.exists():
             index = load_pack_index(index_path)
-            selection_result = resolve_pack_ids(index, languages=languages, features=features)
+            selection_result = resolve_pack_ids(
+                index, languages=languages, features=features
+            )
             diagnostics.extend(selection_result.diagnostics)
             expected = set(selection_result.value or [])
             if expected:

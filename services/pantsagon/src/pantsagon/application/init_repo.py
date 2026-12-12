@@ -54,7 +54,9 @@ def _order_packs_by_requires(packs: list[dict[str, Any]]) -> list[dict[str, Any]
 
     remaining = sorted([pid for pid in pack_ids if pid not in ordered_ids])
     ordered_ids.extend(remaining)
-    pack_by_id = {str(pack.get("id")): pack for pack in packs if pack.get("id") is not None}
+    pack_by_id = {
+        str(pack.get("id")): pack for pack in packs if pack.get("id") is not None
+    }
     return [pack_by_id[pid] for pid in ordered_ids]
 
 
@@ -111,7 +113,9 @@ def init_repo(
                 )
             )
         seen_services.add(service)
-        diagnostics.extend(validate_service_name(service, BUILTIN_RESERVED_SERVICES, set()))
+        diagnostics.extend(
+            validate_service_name(service, BUILTIN_RESERVED_SERVICES, set())
+        )
     if any(d.severity == Severity.ERROR for d in diagnostics):
         return Result(diagnostics=apply_strictness(diagnostics, strict_enabled))
 
@@ -156,7 +160,11 @@ def init_repo(
                 if pack_catalog is not None
                 else load_manifest(pack_path)
             )
-        pin = {"id": pack_id, "version": str(manifest.get("version", "")), "source": "bundled"}
+        pin = {
+            "id": pack_id,
+            "version": str(manifest.get("version", "")),
+            "source": "bundled",
+        }
         diagnostics.extend(validate_pin(pin, manifest))
         resolved_packs.append(
             {
@@ -213,7 +221,9 @@ def init_repo(
         return Result(diagnostics=diagnostics)
 
     ports_requested = any([renderer_port, pack_catalog, policy_engine, workspace])
-    if ports_requested and not all([renderer_port, pack_catalog, policy_engine, workspace]):
+    if ports_requested and not all(
+        [renderer_port, pack_catalog, policy_engine, workspace]
+    ):
         diagnostics.append(
             Diagnostic(
                 code="INIT_PORTS_MISSING",

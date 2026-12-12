@@ -22,6 +22,10 @@ jobs:
         uses: pantsbuild/actions/init-pants@v10
         with:
           named-caches-hash: ${{ hashFiles('3rdparty/python/requirements.txt', 'docs/requirements.txt') }}
+      - name: Check service BUILD coverage
+        run: "pants tailor --check services/pantsagon::"
+      - name: Lint service sources
+        run: "pants lint services/pantsagon/src::"
       - name: Pants test
         run: |
           pants test --test-use-coverage ::

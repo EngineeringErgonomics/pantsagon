@@ -90,7 +90,9 @@ def validate(json: bool = False, strict: bool | None = typer.Option(None, "--str
         "validate",
         [],
         json,
-        lambda: validate_repo(Path("."), strict=strict, policy_engine=PackPolicyEngine()),
+        lambda: validate_repo(
+            Path("."), strict=strict, policy_engine=PackPolicyEngine()
+        ),
     )
 
 

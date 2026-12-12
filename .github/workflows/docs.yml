@@ -61,7 +61,8 @@ jobs:
 
       - name: Fail if generated docs are out of date
         run: |
-          git diff --exit-code
+          git diff --exit-code -- docs/reference
+          test -z "$(git ls-files --others --exclude-standard -- docs/reference)"
 
       - name: Build (strict)
         run: |

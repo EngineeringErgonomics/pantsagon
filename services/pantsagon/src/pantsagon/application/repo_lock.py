@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import tomllib
+from datetime import date, time
 from pathlib import Path
 from typing import Any, cast
 
@@ -69,7 +70,9 @@ def validate_lock(lock: LockDict) -> list[Diagnostic]:
 def validate_pin(entry: LockDict, manifest: LockDict) -> list[Diagnostic]:
     expected = f"{entry['id']}@{entry['version']}"
     actual = f"{manifest.get('id')}@{manifest.get('version')}"
-    if entry["id"] == manifest.get("id") and entry["version"] == manifest.get("version"):
+    if entry["id"] == manifest.get("id") and entry["version"] == manifest.get(
+        "version"
+    ):
         return []
     return [
         Diagnostic(
@@ -114,8 +117,10 @@ def read_lock(path: Path) -> Result[LockDict]:
     return Result(value=data)
 
 
-def _toml_escape(value: str) -> str:
-    return value.replace("\\", "\\\\").replace('"', '\\"')
+def _quote(text: object) -> str:
+    if not isinstance(text, str):
+        raise TypeError("TOML keys must be strings")
+    return json.dumps(text, ensure_ascii=False).replace("\x7f", "\\u007f")
 
 
 def _toml_value(value: Any) -> str:
@@ -124,57 +129,37 @@ def _toml_value(value: Any) -> str:
     if isinstance(value, (int, float)):
         return str(value)
     if isinstance(value, str):
-        return f'"{_toml_escape(value)}"'
+        return _quote(value)
+    if isinstance(value, (date, time)):
+        return value.isoformat()
     if isinstance(value, list):
-        inner = ", ".join(_toml_value(item) for item in value)
-        return f"[{inner}]"
-    return f'"{_toml_escape(str(value))}"'
+        return (
+            "["
+            + ", ".join(_toml_value(item) for item in cast(list[object], value))
+            + "]"
+        )
+    if isinstance(value, dict):
+        return "{" + ", ".join(_assignments(cast(LockDict, value))) + "}"
+    raise TypeError(f"Unsupported TOML value {type(value).__name__}")
 
 
-def _render_table(lines: list[str], name: str, mapping: dict[str, Any]) -> None:
-    lines.append(f"[{name}]")
-    for key in sorted(mapping.keys()):
-        lines.append(f"{key} = {_toml_value(mapping[key])}")
-    lines.append("")
+def _assignments(mapping: LockDict) -> list[str]:
+    return [f"{_quote(key)} = {_toml_value(mapping[key])}" for key in sorted(mapping)]
 
 
 def _fallback_dumps(lock: LockDict) -> str:
-    lines: list[str] = []
-    tool = lock.get("tool", {}) if isinstance(lock.get("tool"), dict) else {}
-    settings = lock.get("settings", {}) if isinstance(lock.get("settings"), dict) else {}
-    selection = lock.get("selection", {}) if isinstance(lock.get("selection"), dict) else {}
-    resolved = lock.get("resolved", {}) if isinstance(lock.get("resolved"), dict) else {}
-
-    _render_table(lines, "tool", tool)
-    if settings:
-        _render_table(lines, "settings", settings)
-    if selection:
-        _render_table(lines, "selection", selection)
-
-    packs = resolved.get("packs") if isinstance(resolved.get("packs"), list) else []
-    for pack in packs:
-        if not isinstance(pack, dict):
-            continue
-        lines.append("[[resolved.packs]]")
-        for key in ("id", "version", "source", "location", "ref", "digest"):
-            if pack.get(key) is not None:
-                lines.append(f"{key} = {_toml_value(pack[key])}")
-        lines.append("")
-
-    answers = resolved.get("answers") if isinstance(resolved.get("answers"), dict) else {}
-    if answers:
-        _render_table(lines, "resolved.answers", answers)
-
-    return "\n".join(lines).rstrip() + "\n"
+    content = "\n".join(_assignments(lock)) + "\n"
+    tomllib.loads(content)
+    return content
 
 
 def write_lock(path: Path, lock: LockDict) -> None:
     try:
         import tomli_w
-
-        content = tomli_w.dumps(lock)
     except ModuleNotFoundError:
         content = _fallback_dumps(lock)
+    else:
+        content = tomli_w.dumps(lock)
     path.write_text(content, encoding="utf-8")
 
 
@@ -191,8 +176,14 @@ def project_reserved_services(lock: LockDict | None) -> set[str]:
     if not lock:
         return set()
     settings: LockDict | None = lock.get("settings")
-    naming: LockDict | None = settings.get("naming") if isinstance(settings, dict) else None
+    naming: LockDict | None = (
+        settings.get("naming") if isinstance(settings, dict) else None
+    )
     reserved: list[object] | None = (
         naming.get("reserved_services") if isinstance(naming, dict) else None
     )
-    return {s for s in reserved if isinstance(s, str)} if isinstance(reserved, list) else set()
+    return (
+        {s for s in reserved if isinstance(s, str)}
+        if isinstance(reserved, list)
+        else set()
+    )

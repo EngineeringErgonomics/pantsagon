@@ -104,3 +104,10 @@ python_tests(
     ],
     tags=["svc:pantsagon"],
 )
+
+python_tests(
+    name="repo_layout",
+    sources=["test_repo_layout.py"],
+    dependencies=["//:layout"],
+    tags=["svc:pantsagon"],
+)

@@ -23,7 +23,9 @@ class FilesystemWorkspace:
         created_files: list[Path] = []
         created_dirs: list[Path] = []
         overwritten_files: dict[Path, Path] = {}
-        backup_root = Path(tempfile.mkdtemp(prefix="pantsagon-backup-", dir=stage.parent))
+        backup_root = Path(
+            tempfile.mkdtemp(prefix="pantsagon-backup-", dir=stage.parent)
+        )
 
         def ensure_directory(directory: Path) -> None:
             if directory.exists():

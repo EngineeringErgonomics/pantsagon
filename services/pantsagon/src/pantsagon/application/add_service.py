@@ -80,7 +80,9 @@ def _resolve_pack_path(
             )
             return None, diagnostics
         location_path = Path(str(location))
-        pack_path = location_path if location_path.is_absolute() else repo_path / location_path
+        pack_path = (
+            location_path if location_path.is_absolute() else repo_path / location_path
+        )
         if not pack_path.exists():
             diagnostics.append(
                 Diagnostic(
@@ -105,7 +107,11 @@ def _resolve_pack_path(
 
 
 def _is_service_path(rel: Path, service_name: str) -> bool:
-    return len(rel.parts) >= 2 and rel.parts[0] == "services" and rel.parts[1] == service_name
+    return (
+        len(rel.parts) >= 2
+        and rel.parts[0] == "services"
+        and rel.parts[1] == service_name
+    )
 
 
 def _openapi_spec_path(service_name: str) -> Path:
@@ -164,7 +170,9 @@ def add_service(
         return Result(diagnostics=apply_strictness(diagnostics, strict_enabled))
 
     diagnostics.extend(
-        validate_service_name(name, BUILTIN_RESERVED_SERVICES, project_reserved_services(lock))
+        validate_service_name(
+            name, BUILTIN_RESERVED_SERVICES, project_reserved_services(lock)
+        )
     )
     if any(d.severity == Severity.ERROR for d in diagnostics):
         return Result(diagnostics=apply_strictness(diagnostics, strict_enabled))

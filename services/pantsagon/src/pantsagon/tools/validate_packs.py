@@ -149,8 +149,7 @@ def validate_bundled_packs(
     quiet: bool,
 ) -> Result[dict[str, Any]]:
     root = _repo_root()
-    pack_validator.SCHEMA_PATH = pack_validator._schema_path(root)
-    engine = PackPolicyEngine()
+    engine = PackPolicyEngine(root=root)
     renderer = CopierRenderer()
     diagnostics: list[Diagnostic] = []
     artifacts: list[dict[str, Any]] = []
@@ -180,7 +179,7 @@ def validate_bundled_packs(
             pack_diags.extend(result.diagnostics)
             diagnostics.extend(result.diagnostics)
         elif manifest:
-            schema_diags = pack_validator.validate_manifest_schema(manifest)
+            schema_diags = pack_validator.validate_manifest_schema(manifest, root=root)
             pack_diags.extend(schema_diags)
             diagnostics.extend(schema_diags)
 

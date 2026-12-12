@@ -1,13 +1,22 @@
 from __future__ import annotations
 
 from pathlib import Path
-import os
 from typing import Any
 
-import yaml
-
-from pantsagon.application.pack_index import load_pack_index, resolve_pack_ids
-from pantsagon.application.repo_lock import effective_strict, project_reserved_services, read_lock
+from pantsagon.application.pack_index import (
+    bundled_pack_path,
+    bundled_packs_root,
+    load_manifest,
+    load_pack_index,
+    required_pack_ids,
+    resolve_pack_ids,
+)
+from pantsagon.application.repo_lock import (
+    effective_strict,
+    lock_list,
+    project_reserved_services,
+    read_lock,
+)
 from pantsagon.domain.diagnostics import Diagnostic, FileLocation, Severity, ValueLocation
 from pantsagon.domain.naming import (
     BUILTIN_RESERVED_SERVICES,
@@ -18,40 +27,6 @@ from pantsagon.domain.naming import (
 from pantsagon.domain.result import Result
 from pantsagon.domain.strictness import apply_strictness
 from pantsagon.ports.policy_engine import PolicyEnginePort
-
-
-def _repo_root() -> Path:
-    buildroot = os.environ.get("PANTS_BUILDROOT")
-    if buildroot:
-        return Path(buildroot)
-    cwd = Path.cwd().resolve()
-    for parent in (cwd, *cwd.parents):
-        if (parent / "packs").is_dir():
-            return parent
-    for parent in Path(__file__).resolve().parents:
-        if (parent / "packs").is_dir():
-            return parent
-    raise RuntimeError("Could not locate repo root")
-
-
-def _bundled_packs_root() -> Path:
-    return _repo_root() / "packs"
-
-
-def _bundled_pack_path(pack_id: str) -> Path:
-    return _bundled_packs_root() / pack_id.split(".")[-1]
-
-
-def _get_list(value: Any) -> list[Any]:
-    return list(value) if isinstance(value, list) else []
-
-
-def _load_manifest(pack_path: Path) -> dict[str, Any]:
-    try:
-        raw: object = yaml.safe_load((pack_path / "pack.yaml").read_text()) or {}
-    except FileNotFoundError:
-        return {}
-    return raw if isinstance(raw, dict) else {}
 
 
 def _maybe_warn_feature_shadow(feature: str, pack_ids: set[str]) -> Diagnostic | None:
@@ -65,6 +40,11 @@ def _maybe_warn_feature_shadow(feature: str, pack_ids: set[str]) -> Diagnostic |
             upgradeable=True,
         )
     return None
+
+
+def _missing_layers(root: Path) -> list[Path]:
+    layers = ("domain", "ports", "application", "adapters", "entrypoints")
+    return [root / layer for layer in layers if not (root / layer).is_dir()]
 
 
 def validate_repo(
@@ -103,7 +83,7 @@ def validate_repo(
         return Result(diagnostics=apply_strictness(diagnostics, strict_enabled))
 
     raw_packs = resolved.get("packs")
-    packs = _get_list(raw_packs)
+    packs = lock_list(raw_packs)
     if not packs:
         diagnostics.append(
             Diagnostic(
@@ -167,7 +147,7 @@ def validate_repo(
         source = str(entry.get("source"))
         pack_path: Path | None = None
         if source == "bundled":
-            pack_path = _bundled_pack_path(pack_id)
+            pack_path = bundled_pack_path(pack_id)
             if not pack_path.exists():
                 diagnostics.append(
                     Diagnostic(
@@ -220,7 +200,7 @@ def validate_repo(
             if isinstance(manifest_result.value, dict):
                 manifest = manifest_result.value
         if not manifest:
-            manifest = _load_manifest(pack_path)
+            manifest = load_manifest(pack_path)
 
         compatibility = manifest.get("compatibility")
         if compatibility is not None and not isinstance(compatibility, dict):
@@ -247,18 +227,13 @@ def validate_repo(
         provides = manifest.get("provides")
         if isinstance(provides, dict):
             raw_features = provides.get("features")
-            for feature in _get_list(raw_features):
+            for feature in lock_list(raw_features):
                 diagnostics.extend(validate_feature_name(str(feature)))
                 shadow = _maybe_warn_feature_shadow(str(feature), pack_id_set)
                 if shadow:
                     diagnostics.append(shadow)
 
-        requires = []
-        requires_block = manifest.get("requires")
-        if isinstance(requires_block, dict):
-            raw_requires = requires_block.get("packs")
-            requires = [str(item) for item in raw_requires] if isinstance(raw_requires, list) else []
-        for req in requires:
+        for req in required_pack_ids(manifest):
             if req not in pack_ids:
                 diagnostics.append(
                     Diagnostic(
@@ -270,7 +245,7 @@ def validate_repo(
                 )
 
     selection = lock.get("selection") if isinstance(lock.get("selection"), dict) else {}
-    services = _get_list(selection.get("services")) if isinstance(selection, dict) else []
+    services = lock_list(selection.get("services")) if isinstance(selection, dict) else []
     reserved = project_reserved_services(lock)
     for svc in services:
         svc_name = str(svc)
@@ -288,32 +263,31 @@ def validate_repo(
             )
             continue
         if "pantsagon.python" in pack_ids:
-            # Python packs put layers under the importable package. Older
-            # workspaces with a flat service layout have no src directory.
-            src = svc_root / "src"
-            package = src / svc_name.replace("-", "_") if src.is_dir() else svc_root
-            for layer in ("domain", "ports", "application", "adapters", "entrypoints"):
-                layer_path = package / layer
-                if not layer_path.is_dir():
-                    diagnostics.append(
-                        Diagnostic(
-                            code="REPO_LAYER_MISSING",
-                            rule="repo.layer.exists",
-                            severity=Severity.ERROR,
-                            message=f"Missing layer directory {layer} for service {svc_name}",
-                            location=FileLocation(str(layer_path)),
-                        )
+            # Check each layout as a whole. Report gaps in the closest match.
+            package = svc_root / "src" / svc_name.replace("-", "_")
+            missing = _missing_layers(svc_root)
+            if missing and package.is_dir():
+                missing = min(_missing_layers(package), missing, key=len)
+            for layer_path in missing:
+                diagnostics.append(
+                    Diagnostic(
+                        code="REPO_LAYER_MISSING",
+                        rule="repo.layer.exists",
+                        severity=Severity.ERROR,
+                        message=f"Missing layer directory {layer_path.name} for service {svc_name}",
+                        location=FileLocation(str(layer_path)),
                     )
+                )
 
     if isinstance(selection, dict):
-        languages = [str(item) for item in _get_list(selection.get("languages"))]
-        features = [str(item) for item in _get_list(selection.get("features"))]
+        languages = [str(item) for item in lock_list(selection.get("languages"))]
+        features = [str(item) for item in lock_list(selection.get("features"))]
         for feature in features:
             diagnostics.extend(validate_feature_name(feature))
             shadow = _maybe_warn_feature_shadow(feature, pack_id_set)
             if shadow:
                 diagnostics.append(shadow)
-        index_path = _bundled_packs_root() / "_index.json"
+        index_path = bundled_packs_root() / "_index.json"
         if index_path.exists():
             index = load_pack_index(index_path)
             selection_result = resolve_pack_ids(index, languages=languages, features=features)

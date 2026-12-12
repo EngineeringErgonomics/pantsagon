@@ -1,12 +1,18 @@
 from __future__ import annotations
 
 from pathlib import Path
-import os
 import shutil
 import tempfile
 from typing import Any
 
-from pantsagon.application.repo_lock import effective_strict, project_reserved_services, read_lock, write_lock
+from pantsagon.application.pack_index import bundle_roots
+from pantsagon.application.repo_lock import (
+    effective_strict,
+    lock_list,
+    project_reserved_services,
+    read_lock,
+    write_lock,
+)
 from pantsagon.domain.diagnostics import Diagnostic, Severity
 from pantsagon.domain.naming import BUILTIN_RESERVED_SERVICES, validate_service_name
 from pantsagon.domain.pack import PackRef
@@ -20,35 +26,13 @@ from pantsagon.ports.workspace import WorkspacePort
 OPENAPI_PACK_ID = "pantsagon.openapi"
 
 
-def _pack_roots() -> list[Path]:
-    roots: list[Path] = []
-    buildroot = os.environ.get("PANTS_BUILDROOT")
-    if buildroot:
-        roots.append(Path(buildroot))
-    cwd = Path.cwd().resolve()
-    roots.extend([cwd, *cwd.parents])
-    roots.extend(Path(__file__).resolve().parents)
-    seen: set[Path] = set()
-    ordered: list[Path] = []
-    for root in roots:
-        if root in seen:
-            continue
-        seen.add(root)
-        ordered.append(root)
-    return ordered
-
-
 def _bundled_pack_path(pack_id: str) -> Path | None:
     pack_name = pack_id.split(".")[-1]
-    for root in _pack_roots():
+    for root in bundle_roots():
         candidate = root / "packs" / pack_name
         if candidate.exists():
             return candidate
     return None
-
-
-def _get_list(value: Any) -> list[Any]:
-    return list(value) if isinstance(value, list) else []
 
 
 def _build_answers(lock: dict[str, Any], repo_path: Path, name: str) -> dict[str, Any]:
@@ -199,7 +183,7 @@ def add_service(
         return Result(diagnostics=apply_strictness(diagnostics, strict_enabled))
 
     selection = lock.get("selection") if isinstance(lock.get("selection"), dict) else {}
-    existing_services = _get_list(selection.get("services"))
+    existing_services = lock_list(selection.get("services"))
     if name in existing_services:
         diagnostics.append(
             Diagnostic(
@@ -224,7 +208,7 @@ def add_service(
         return Result(diagnostics=apply_strictness(diagnostics, strict_enabled))
 
     raw_packs = resolved.get("packs")
-    packs = _get_list(raw_packs)
+    packs = lock_list(raw_packs)
     if not packs:
         diagnostics.append(
             Diagnostic(

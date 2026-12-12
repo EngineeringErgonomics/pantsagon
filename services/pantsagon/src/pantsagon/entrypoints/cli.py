@@ -1,9 +1,13 @@
-from pathlib import Path
 import contextlib
+import json as _json
 import os
+from collections.abc import Callable
+from pathlib import Path
+from typing import NoReturn
 
 import typer
 
+from pantsagon.adapters.errors import WorkspaceCommitError, WorkspaceRollbackError
 from pantsagon.adapters.pack_catalog.bundled import BundledPackCatalog
 from pantsagon.adapters.policy.pack_validator import PackPolicyEngine
 from pantsagon.adapters.renderer.copier_renderer import CopierRenderer
@@ -12,6 +16,8 @@ from pantsagon.application.add_service import add_service as add_service_use_cas
 from pantsagon.application.init_repo import init_repo
 from pantsagon.application.result_serialization import serialize_result
 from pantsagon.application.validate_repo import validate_repo
+from pantsagon.domain.diagnostics import Diagnostic, Severity
+from pantsagon.domain.result import Result
 
 app = typer.Typer(add_completion=False)
 
@@ -37,6 +43,42 @@ def _packs_root() -> Path:
     raise RuntimeError("Could not locate bundled packs directory")
 
 
+def _run_generation(
+    command: str, args: list[str], as_json: bool, generate: Callable[[], Result[None]]
+) -> NoReturn:
+    try:
+        if as_json:
+            with open(os.devnull, "w", encoding="utf-8") as devnull:
+                with (
+                    contextlib.redirect_stdout(devnull),
+                    contextlib.redirect_stderr(devnull),
+                ):
+                    result = generate()
+        else:
+            result = generate()
+    except WorkspaceCommitError as exc:
+        incomplete = isinstance(exc, WorkspaceRollbackError)
+        diagnostic = Diagnostic(
+            code="WORKSPACE_ROLLBACK_INCOMPLETE"
+            if incomplete
+            else "WORKSPACE_COMMIT_FAILED",
+            rule="workspace.rollback" if incomplete else "workspace.commit",
+            severity=Severity.ERROR,
+            message=str(exc),
+            details=exc.details,
+            hint=exc.hint,
+            is_execution=True,
+        )
+        result = Result[None](diagnostics=[diagnostic])
+        if not as_json:
+            typer.echo(diagnostic.message, err=True)
+            if diagnostic.hint:
+                typer.echo(diagnostic.hint, err=True)
+    if as_json:
+        typer.echo(_json.dumps(serialize_result(result, command=command, args=args)))
+    raise typer.Exit(result.exit_code)
+
+
 @app.command(hidden=True)
 def _noop() -> None:  # pyright: ignore[reportUnusedFunction]
     """Placeholder to keep Typer in group mode when only one command exists."""
@@ -60,28 +102,9 @@ def init(
     renderer_port = CopierRenderer()
     policy_engine = PackPolicyEngine()
     workspace = FilesystemWorkspace(repo)
-    if json:
-        with open(os.devnull, "w", encoding="utf-8") as devnull:
-            with contextlib.redirect_stdout(devnull), contextlib.redirect_stderr(devnull):
-                result = init_repo(
-                    repo,
-                    [lang],
-                    svc_list,
-                    features,
-                    renderer="copier",
-                    renderer_port=renderer_port,
-                    pack_catalog=catalog,
-                    policy_engine=policy_engine,
-                    workspace=workspace,
-                    augmented_coding=augmented_coding,
-                    strict=strict,
-                )
-        data = serialize_result(result, command="init", args=[str(repo)])
-        import json as _json
 
-        typer.echo(_json.dumps(data))
-    else:
-        result = init_repo(
+    def generate() -> Result[None]:
+        return init_repo(
             repo,
             [lang],
             svc_list,
@@ -94,7 +117,8 @@ def init(
             augmented_coding=augmented_coding,
             strict=strict,
         )
-    raise typer.Exit(result.exit_code)
+
+    _run_generation("init", [str(repo)], json, generate)
 
 
 @app.command()
@@ -103,8 +127,6 @@ def validate(json: bool = False, strict: bool | None = typer.Option(None, "--str
     result = validate_repo(Path("."), strict=strict, policy_engine=policy_engine)
     if json:
         data = serialize_result(result, command="validate", args=[])
-        import json as _json
-
         typer.echo(_json.dumps(data))
     raise typer.Exit(result.exit_code)
 
@@ -119,24 +141,9 @@ def add_service(
     renderer_port = CopierRenderer()
     policy_engine = PackPolicyEngine()
     workspace = FilesystemWorkspace(Path("."))
-    if json:
-        with open(os.devnull, "w", encoding="utf-8") as devnull:
-            with contextlib.redirect_stdout(devnull), contextlib.redirect_stderr(devnull):
-                result = add_service_use_case(
-                    Path("."),
-                    name=name,
-                    lang=lang,
-                    strict=strict,
-                    renderer_port=renderer_port,
-                    policy_engine=policy_engine,
-                    workspace=workspace,
-                )
-        data = serialize_result(result, command="add-service", args=[name])
-        import json as _json
 
-        typer.echo(_json.dumps(data))
-    else:
-        result = add_service_use_case(
+    def generate() -> Result[None]:
+        return add_service_use_case(
             Path("."),
             name=name,
             lang=lang,
@@ -145,4 +152,5 @@ def add_service(
             policy_engine=policy_engine,
             workspace=workspace,
         )
-    raise typer.Exit(result.exit_code)
+
+    _run_generation("add-service", [name], json, generate)

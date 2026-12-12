@@ -34,3 +34,5 @@ This page is generated from `services/pantsagon/src/pantsagon/diagnostics/codes.
 | `SERVICE_NAME_INVALID` | `error` | `naming.service.format` | Service name format is invalid. | Use lowercase kebab-case without leading, trailing, or doubled dashes. |
 | `SERVICE_NAME_RESERVED` | `error` | `naming.service.reserved` | Service name is reserved. | Choose a different name or add project-level reserved names in .pantsagon.toml. |
 | `VARIABLE_NAME_INVALID` | `error` | `naming.variable.format` | Variable name format is invalid. | Use a valid identifier (letters, numbers, underscore) starting with a letter or underscore. |
+| `WORKSPACE_COMMIT_FAILED` | `error` | `workspace.commit` | Could not commit the generated files. | Check output permissions and use regular files and directories at generated paths. |
+| `WORKSPACE_ROLLBACK_INCOMPLETE` | `error` | `workspace.rollback` | The workspace could not be fully restored. | Review failed operations and restore originals from the reported backup directory before retrying. |

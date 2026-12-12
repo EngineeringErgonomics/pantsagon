@@ -2,11 +2,9 @@ import importlib.util
 from pathlib import Path
 
 import pytest
-from typer.testing import CliRunner
-
 from pantsagon.application.repo_lock import write_lock
 from pantsagon.entrypoints.cli import app
-
+from typer.testing import CliRunner
 
 pytestmark = pytest.mark.skipif(
     importlib.util.find_spec("copier") is None,
@@ -16,7 +14,7 @@ pytestmark = pytest.mark.skipif(
 
 def _repo_root() -> Path:
     for parent in Path(__file__).resolve().parents:
-        if (parent / "packs").is_dir():
+        if (parent / "packs" / "_index.json").is_file():
             return parent
     raise RuntimeError("Could not locate repo root")
 
@@ -65,9 +63,22 @@ def test_cli_add_service_renders_scoped_files(tmp_path, monkeypatch):
     assert (service_root / "src" / "monitor_cost" / "domain").exists()
     assert (service_root / "Dockerfile").exists()
     assert (
-        tmp_path
-        / "shared"
-        / "contracts"
-        / "openapi"
-        / "monitor-cost.yaml"
+        tmp_path / "shared" / "contracts" / "openapi" / "monitor-cost.yaml"
     ).exists()
+
+
+def test_cli_add_service_keeps_lock_on_output_conflict(tmp_path, monkeypatch):
+    lock = tmp_path / ".pantsagon.toml"
+    write_lock(lock, _base_lock(tmp_path))
+    before = lock.read_bytes()
+    (tmp_path / "services").write_text("reserved")
+    monkeypatch.chdir(tmp_path)
+
+    result = CliRunner().invoke(
+        app, ["add-service", "monitor-cost"], env={"PANTS_BUILDROOT": str(_repo_root())}
+    )
+
+    assert result.exit_code == 3
+    assert "Expected a directory at output path: services" in result.output
+    assert lock.read_bytes() == before
+    assert (tmp_path / "services").read_text() == "reserved"

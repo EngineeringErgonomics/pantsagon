@@ -41,6 +41,10 @@ class WorkspaceCommitError(AdapterError):
     pass
 
 
+class WorkspaceRollbackError(WorkspaceCommitError):
+    pass
+
+
 class CommandNotFound(AdapterError):
     pass
 

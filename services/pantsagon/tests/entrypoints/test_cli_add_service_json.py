@@ -3,11 +3,9 @@ import json
 from pathlib import Path
 
 import pytest
-from typer.testing import CliRunner
-
 from pantsagon.application.repo_lock import write_lock
 from pantsagon.entrypoints.cli import app
-
+from typer.testing import CliRunner
 
 pytestmark = pytest.mark.skipif(
     importlib.util.find_spec("copier") is None,
@@ -17,7 +15,7 @@ pytestmark = pytest.mark.skipif(
 
 def _repo_root() -> Path:
     for parent in Path(__file__).resolve().parents:
-        if (parent / "packs").is_dir():
+        if (parent / "packs" / "_index.json").is_file():
             return parent
     raise RuntimeError("Could not locate repo root")
 

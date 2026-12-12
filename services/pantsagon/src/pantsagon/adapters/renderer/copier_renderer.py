@@ -1,4 +1,5 @@
 from pantsagon.adapters.errors import RendererExecutionError
+from pantsagon.adapters.output_tree import plan_output
 from pantsagon.ports.renderer import RenderOutcome, RenderRequest
 
 
@@ -19,4 +20,6 @@ class CopierRenderer:
             raise RendererExecutionError(
                 "Copier failed", details={"pack": request.pack.id}, cause=e
             )
+        # Later packs and service-scoped copies consume the rendered tree.
+        plan_output(request.staging_dir)
         return RenderOutcome(rendered_paths=[request.staging_dir], warnings=[])

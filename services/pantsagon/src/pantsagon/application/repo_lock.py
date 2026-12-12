@@ -12,6 +12,10 @@ from pantsagon.domain.result import Result
 LockDict = dict[str, Any]
 
 
+def lock_list(value: Any) -> list[Any]:
+    return list(value) if isinstance(value, list) else []
+
+
 def read_lock(path: Path) -> Result[LockDict]:
     if not path.exists():
         return Result(
@@ -57,7 +61,11 @@ def _toml_value(value: Any) -> str:
     if isinstance(value, (date, time)):
         return value.isoformat()
     if isinstance(value, list):
-        return "[" + ", ".join(_toml_value(item) for item in cast(list[object], value)) + "]"
+        return (
+            "["
+            + ", ".join(_toml_value(item) for item in cast(list[object], value))
+            + "]"
+        )
     if isinstance(value, dict):
         return "{" + ", ".join(_assignments(cast(LockDict, value))) + "}"
     raise TypeError(f"Unsupported TOML value {type(value).__name__}")

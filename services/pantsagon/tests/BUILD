@@ -1,3 +1,9 @@
+python_test_utils(
+    name="fixtures",
+    sources=["conftest.py"],
+    tags=["svc:pantsagon"],
+)
+
 python_tests(
     name="domain",
     sources=["domain/**/*.py"],

@@ -1,3 +1,6 @@
+import json
+from pathlib import Path
+
 from typer.testing import CliRunner
 
 from pantsagon.entrypoints.cli import app
@@ -34,3 +37,13 @@ def test_init_generates_core_files(tmp_path, monkeypatch):
         / "openapi"
         / "monitors.yaml"
     ).exists()
+
+    monkeypatch.setenv("PANTS_BUILDROOT", str(Path.cwd()))
+    monkeypatch.chdir(tmp_path)
+    added = runner.invoke(app, ["add-service", "monitor-cost", "--lang", "python", "--json"])
+    assert added.exit_code == 0, added.output
+    assert json.loads(added.stdout)["exit_code"] == 0
+
+    validated = runner.invoke(app, ["validate", "--json", "--strict"])
+    assert validated.exit_code == 0, validated.output
+    assert json.loads(validated.stdout)["diagnostics"] == []

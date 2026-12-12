@@ -2,12 +2,16 @@ from __future__ import annotations
 
 import shutil
 from pathlib import Path
-import os
 from typing import Any
 
-import yaml
-
-from pantsagon.application.pack_index import load_pack_index, resolve_pack_ids
+from pantsagon.application.pack_index import (
+    bundled_pack_path,
+    bundled_packs_root,
+    load_manifest,
+    load_pack_index,
+    required_pack_ids,
+    resolve_pack_ids,
+)
 from pantsagon.application.rendering import render_bundled_packs
 from pantsagon.application.repo_lock import write_lock
 from pantsagon.domain.diagnostics import Diagnostic, Severity
@@ -19,41 +23,6 @@ from pantsagon.ports.pack_catalog import PackCatalogPort
 from pantsagon.ports.policy_engine import PolicyEnginePort
 from pantsagon.ports.renderer import RendererPort
 from pantsagon.ports.workspace import WorkspacePort
-
-
-def _repo_root() -> Path:
-    buildroot = os.environ.get("PANTS_BUILDROOT")
-    if buildroot:
-        return Path(buildroot)
-    cwd = Path.cwd().resolve()
-    for parent in (cwd, *cwd.parents):
-        if (parent / "packs").is_dir():
-            return parent
-    for parent in Path(__file__).resolve().parents:
-        if (parent / "packs").is_dir():
-            return parent
-    raise RuntimeError("Could not locate repo root")
-
-
-def _bundled_packs_root() -> Path:
-    return _repo_root() / "packs"
-
-
-def _load_manifest(pack_path: Path) -> dict[str, Any]:
-    try:
-        raw: object = yaml.safe_load((pack_path / "pack.yaml").read_text()) or {}
-    except FileNotFoundError:
-        return {}
-    return raw if isinstance(raw, dict) else {}
-
-
-def _extract_requires(manifest: dict[str, Any]) -> list[str]:
-    requires_block = manifest.get("requires")
-    if isinstance(requires_block, dict):
-        raw = requires_block.get("packs")
-        if isinstance(raw, list):
-            return [str(item) for item in raw]
-    return []
 
 
 def _order_packs_by_requires(packs: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -136,8 +105,7 @@ def init_repo(
     if any(d.severity == Severity.ERROR for d in diagnostics):
         return Result(diagnostics=apply_strictness(diagnostics, strict_enabled))
 
-    repo_root = _repo_root()
-    index_path = repo_root / "packs" / "_index.json"
+    index_path = bundled_packs_root() / "_index.json"
     index = load_pack_index(index_path)
     resolved_ids = resolve_pack_ids(index, languages=languages, features=features)
     diagnostics.extend(resolved_ids.diagnostics)
@@ -151,7 +119,7 @@ def init_repo(
                 PackRef(id=pack_id, version="0.0.0", source="bundled")
             )
         else:
-            pack_path = _bundled_packs_root() / pack_id.split(".")[-1]
+            pack_path = bundled_pack_path(pack_id)
         if not pack_path.exists():
             diagnostics.append(
                 Diagnostic(
@@ -167,7 +135,7 @@ def init_repo(
         if pack_catalog is not None:
             manifest = pack_catalog.load_manifest(pack_path)
         else:
-            manifest = _load_manifest(pack_path)
+            manifest = load_manifest(pack_path)
 
         if policy_engine is not None:
             manifest_result = policy_engine.validate_pack(pack_path)
@@ -182,7 +150,7 @@ def init_repo(
                 "id": pack_id,
                 "version": str(manifest.get("version", "0.0.0")),
                 "source": "bundled",
-                "requires": _extract_requires(manifest),
+                "requires": required_pack_ids(manifest),
             }
         )
 

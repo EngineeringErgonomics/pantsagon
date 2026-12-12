@@ -7,6 +7,7 @@ from typing import Any, cast
 import jsonschema
 import yaml
 
+from pantsagon.application.pack_index import bundle_roots
 from pantsagon.domain.diagnostics import Diagnostic, Severity, ValueLocation
 from pantsagon.domain.naming import (
     validate_feature_name,
@@ -20,11 +21,13 @@ Manifest = dict[str, Any]
 
 
 def _schema_path(root: Path | None = None) -> Path:
-    base = root or Path.cwd()
-    return base / "shared/contracts/schemas/pack.schema.v1.json"
-
-
-SCHEMA_PATH = _schema_path()
+    relative = Path("shared/contracts/schemas/pack.schema.v1.json")
+    if root is not None:
+        return root / relative
+    for candidate in bundle_roots():
+        if (candidate / relative).is_file():
+            return candidate / relative
+    return Path.cwd() / relative
 
 
 def load_manifest(pack_dir: Path) -> Manifest:
@@ -40,8 +43,10 @@ def load_copier_vars(pack_dir: Path) -> dict[str, Any]:
     return {k: v for k, v in data.items() if not k.startswith("_")}
 
 
-def validate_manifest_schema(manifest: Manifest) -> list[Diagnostic]:
-    schema_raw = json.loads(SCHEMA_PATH.read_text())
+def validate_manifest_schema(
+    manifest: Manifest, *, root: Path | None = None
+) -> list[Diagnostic]:
+    schema_raw = json.loads(_schema_path(root).read_text())
     schema: dict[str, Any] = (
         cast(dict[str, Any], schema_raw) if isinstance(schema_raw, dict) else {}
     )
@@ -144,6 +149,9 @@ def crosscheck_variables(
 
 
 class PackPolicyEngine(PolicyEnginePort):
+    def __init__(self, *, root: Path | None = None) -> None:
+        self._root = root
+
     def validate_repo(self, repo_path: Path) -> Result[None]:
         return Result()
 
@@ -151,7 +159,7 @@ class PackPolicyEngine(PolicyEnginePort):
         manifest = load_manifest(pack_path)
         copier_vars = load_copier_vars(pack_path)
         diagnostics: list[Diagnostic] = []
-        diagnostics.extend(validate_manifest_schema(manifest))
+        diagnostics.extend(validate_manifest_schema(manifest, root=self._root))
         diagnostics.extend(validate_pack_id(manifest))
         diagnostics.extend(validate_feature_names(manifest))
         diagnostics.extend(validate_variable_names(manifest))

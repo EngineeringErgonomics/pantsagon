@@ -1,6 +1,9 @@
 pex_binary(
     name="cli",
     entry_point="pantsagon.entrypoints.cli:app",
-    dependencies=["//services/pantsagon/src/pantsagon/entrypoints:entrypoints"],
+    dependencies=[
+        "//services/pantsagon/src/pantsagon/entrypoints:entrypoints",
+        "//shared/contracts:schemas",
+    ],
     tags=["svc:pantsagon"],
 )

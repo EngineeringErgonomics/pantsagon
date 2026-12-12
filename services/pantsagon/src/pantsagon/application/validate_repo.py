@@ -288,9 +288,13 @@ def validate_repo(
             )
             continue
         if "pantsagon.python" in pack_ids:
+            # Python packs put layers under the importable package. Older
+            # workspaces with a flat service layout have no src directory.
+            src = svc_root / "src"
+            package = src / svc_name.replace("-", "_") if src.is_dir() else svc_root
             for layer in ("domain", "ports", "application", "adapters", "entrypoints"):
-                layer_path = svc_root / layer
-                if not layer_path.exists():
+                layer_path = package / layer
+                if not layer_path.is_dir():
                     diagnostics.append(
                         Diagnostic(
                             code="REPO_LAYER_MISSING",

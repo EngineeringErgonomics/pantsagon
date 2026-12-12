@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 from typing import Any, cast
 
@@ -20,8 +21,17 @@ Manifest = dict[str, Any]
 
 
 def _schema_path(root: Path | None = None) -> Path:
-    base = root or Path.cwd()
-    return base / "shared/contracts/schemas/pack.schema.v1.json"
+    schema = Path("shared/contracts/schemas/pack.schema.v1.json")
+    if root is not None:
+        return root / schema
+    buildroot = os.environ.get("PANTS_BUILDROOT")
+    if buildroot:
+        return Path(buildroot) / schema
+    # A generated repository is not the source of the CLI's bundled schema.
+    for parent in Path(__file__).resolve().parents:
+        if (parent / schema).is_file():
+            return parent / schema
+    return Path.cwd() / schema
 
 
 SCHEMA_PATH = _schema_path()

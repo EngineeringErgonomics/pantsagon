@@ -1,4 +1,7 @@
 import json
+import shutil
+import tomllib
+from pathlib import Path
 
 import pytest
 from pantsagon.adapters.workspace.filesystem import FilesystemWorkspace
@@ -43,3 +46,16 @@ def test_init_reports_recovery_location_when_restore_fails(
         assert "Rollback incomplete" in result.output
         assert lock.name in result.output
         assert str(backup) in result.output
+
+    # Follow the documented recovery procedure and retry with the normal writer.
+    monkeypatch.setattr(FilesystemWorkspace, "_copy_file", copy)
+    if as_json:
+        backup = Path(diagnostic["details"]["backup_dir"])
+    shutil.copy2(backup / lock.name, lock)
+    assert lock.read_text() == "original lock"
+    assert list(root.iterdir()) == [lock]
+    retry = CliRunner().invoke(app, args)
+    assert retry.exit_code == 0
+    assert tomllib.loads(lock.read_text())["tool"]["name"] == "pantsagon"
+    assert (root / "README.md").is_file()
+    assert (backup / lock.name).read_text() == "original lock"

@@ -1,0 +1,28 @@
+name: Guidance and regression checks
+on:
+  pull_request:
+  push:
+    branches: [main, master]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Check instruction budget and regression coverage
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          python3 scripts/test_guidance.py
+          set -euo pipefail
+          args=()
+          if [ -n "$BASE" ]; then
+            base=$(git merge-base "$BASE" HEAD)
+            git log --no-merges --format=%s "$base..HEAD" > "$RUNNER_TEMP/subjects"
+            git diff --no-color --no-renames -U0 "$base" HEAD > "$RUNNER_TEMP/changes"
+            args=(--commits "$RUNNER_TEMP/subjects" --patch "$RUNNER_TEMP/changes")
+          fi
+          git ls-files -co --exclude-standard -z | python3 scripts/check_guidance.py "${args[@]}"

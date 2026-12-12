@@ -3,7 +3,7 @@ from __future__ import annotations
 import json
 import tomllib
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import jsonschema
 
@@ -79,6 +79,10 @@ def validate_pin(entry: LockDict, manifest: LockDict) -> list[Diagnostic]:
             message=f"Expected pinned pack {expected}, found {actual}",
         )
     ]
+
+
+def lock_list(value: Any) -> list[Any]:
+    return list(cast(list[Any], value)) if isinstance(value, list) else []
 
 
 def read_lock(path: Path) -> Result[LockDict]:

@@ -4,12 +4,16 @@ import shutil
 from pathlib import Path
 from typing import Any
 
-import yaml
-
-from pantsagon.application.pack_index import load_pack_index, resolve_pack_ids
+from pantsagon.application.pack_index import (
+    bundled_pack_path,
+    bundled_packs_root,
+    load_manifest,
+    load_pack_index,
+    required_pack_ids,
+    resolve_pack_ids,
+)
 from pantsagon.application.rendering import render_bundled_packs
 from pantsagon.application.repo_lock import validate_lock, validate_pin, write_lock
-from pantsagon.application.resources import bundled_packs_root
 from pantsagon.domain.diagnostics import Diagnostic, Severity
 from pantsagon.domain.naming import BUILTIN_RESERVED_SERVICES, validate_service_name
 from pantsagon.domain.pack import PackRef
@@ -19,23 +23,6 @@ from pantsagon.ports.pack_catalog import PackCatalogPort
 from pantsagon.ports.policy_engine import PolicyEnginePort
 from pantsagon.ports.renderer import RendererPort
 from pantsagon.ports.workspace import WorkspacePort
-
-
-def _load_manifest(pack_path: Path) -> dict[str, Any]:
-    try:
-        raw: object = yaml.safe_load((pack_path / "pack.yaml").read_text()) or {}
-    except FileNotFoundError:
-        return {}
-    return raw if isinstance(raw, dict) else {}
-
-
-def _extract_requires(manifest: dict[str, Any]) -> list[str]:
-    requires_block = manifest.get("requires")
-    if isinstance(requires_block, dict):
-        raw = requires_block.get("packs")
-        if isinstance(raw, list):
-            return [str(item) for item in raw]
-    return []
 
 
 def _order_packs_by_requires(packs: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -142,7 +129,7 @@ def init_repo(
                 PackRef(id=pack_id, version="0.0.0", source="bundled")
             )
         else:
-            pack_path = bundled_packs_root() / pack_id.split(".")[-1]
+            pack_path = bundled_pack_path(pack_id)
         if not pack_path.exists():
             diagnostics.append(
                 Diagnostic(
@@ -167,7 +154,7 @@ def init_repo(
             manifest = (
                 pack_catalog.load_manifest(pack_path)
                 if pack_catalog is not None
-                else _load_manifest(pack_path)
+                else load_manifest(pack_path)
             )
         pin = {"id": pack_id, "version": str(manifest.get("version", "")), "source": "bundled"}
         diagnostics.extend(validate_pin(pin, manifest))
@@ -179,7 +166,7 @@ def init_repo(
                     var.get("name") in {"service_name", "service_pkg"}
                     for var in manifest.get("variables", [])
                 ),
-                "requires": _extract_requires(manifest),
+                "requires": required_pack_ids(manifest),
             }
         )
 

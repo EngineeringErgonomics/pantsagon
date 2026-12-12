@@ -8,14 +8,12 @@ def test_workspace_rollback_on_error(tmp_path, monkeypatch):
     stage = ws.begin_transaction()
     (stage / "file.txt").write_text("data")
 
-    def fail_copy(src, dest):
+    def fail_copy(_src, _dest):
         raise RuntimeError("boom")
 
     monkeypatch.setattr(ws, "_copy_file", fail_copy)
-    try:
+    with pytest.raises(WorkspaceCommitError):
         ws.commit(stage)
-    except Exception:
-        pass
     assert not (tmp_path / "file.txt").exists()
 
 
@@ -36,10 +34,8 @@ def test_workspace_restores_overwritten_file(tmp_path, monkeypatch):
         return original_copy(src, dest)
 
     monkeypatch.setattr(ws, "_copy_file", _flaky_copy)
-    try:
+    with pytest.raises(WorkspaceCommitError):
         ws.commit(stage)
-    except Exception:
-        pass
     assert target.read_text() == "old"
 
 
@@ -51,7 +47,7 @@ def test_failure_removes_new_ancestors_only(tmp_path, monkeypatch):
     (stage / "subdir").mkdir()
     (stage / "subdir/file.txt").write_text("new")
 
-    def fail_copy(src, dest):
+    def fail_copy(_src, _dest):
         raise OSError("copy failed")
 
     monkeypatch.setattr(ws, "_copy_file", fail_copy)

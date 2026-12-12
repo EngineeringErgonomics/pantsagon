@@ -47,3 +47,23 @@ def test_invalid_copier_values_not_treated_as_empty_config(tmp_path):
         result = PackPolicyEngine().validate_pack(tmp_path)
         assert result.exit_code == 2
         assert result.diagnostics[0].code == "PACK_SCHEMA_INVALID"
+
+
+def test_validation_keeps_schema_choice_local_to_each_engine(tmp_path):
+    pack = tmp_path / "pack"
+    pack.mkdir()
+    (pack / "pack.yaml").write_text("id: x\n")
+    (pack / "copier.yml").write_text("{}")
+    schema = _schema_path(tmp_path)
+    schema.parent.mkdir(parents=True)
+    schema.write_text("{}")
+    local = PackPolicyEngine(root=tmp_path)
+    default = PackPolicyEngine()
+
+    def schema_invalid(engine):
+        result = validate_pack(pack, engine)
+        return any(d.code == "PACK_SCHEMA_INVALID" for d in result.diagnostics)
+
+    assert not schema_invalid(local)
+    assert schema_invalid(default)
+    assert not schema_invalid(local)

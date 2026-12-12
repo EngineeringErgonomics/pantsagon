@@ -130,7 +130,9 @@ def validate_bundled_packs(
     quiet: bool,
 ) -> Result[dict[str, Any]]:
     root = packs_root.parent
-    engine = PackPolicyEngine()
+    # A custom bundle can supply its own schema. A PEX uses stripped paths.
+    has_schema = (root / "shared/contracts/schemas/pack.schema.v1.json").is_file()
+    engine = PackPolicyEngine(root=root if has_schema else None)
     renderer = CopierRenderer()
     diagnostics: list[Diagnostic] = []
     artifacts: list[dict[str, Any]] = []

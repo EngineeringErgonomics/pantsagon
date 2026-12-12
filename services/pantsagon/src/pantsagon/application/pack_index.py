@@ -1,9 +1,12 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
 import json
+import os
+from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
+
+import yaml
 
 from pantsagon.domain.diagnostics import Diagnostic, Severity
 from pantsagon.domain.result import Result
@@ -14,6 +17,56 @@ class PackIndex:
     base_packs: list[str]
     languages: dict[str, list[str]]
     features: dict[str, list[str]]
+
+
+def bundle_roots() -> list[Path]:
+    """Search the explicit build root, the working tree, then the installed sources."""
+    cwd = Path.cwd().resolve()
+    roots = [cwd, *cwd.parents, *Path(__file__).resolve().parents]
+    if buildroot := os.environ.get("PANTS_BUILDROOT"):
+        roots.insert(0, Path(buildroot))
+    return list(dict.fromkeys(roots))
+
+
+def bundled_packs_root() -> Path:
+    buildroot = os.environ.get("PANTS_BUILDROOT")
+    # A tests/packs directory can sit closer to the caller than the real bundle.
+    fallback = None
+    for root in bundle_roots():
+        packs = root / "packs"
+        if (packs / "_index.json").is_file():
+            return packs
+        # Pants strips the packs source root from the CLI's PEX resources.
+        if (root / "_index.json").is_file() and (root / "core/pack.yaml").is_file():
+            return root
+        if buildroot and root == Path(buildroot):
+            return packs
+        if fallback is None and packs.is_dir():
+            fallback = packs
+    if fallback is not None:
+        return fallback
+    raise FileNotFoundError("Could not locate bundled packs directory")
+
+
+def bundled_pack_path(pack_id: str) -> Path:
+    return bundled_packs_root() / pack_id.split(".")[-1]
+
+
+def load_manifest(pack_path: Path) -> dict[str, Any]:
+    try:
+        raw: object = yaml.safe_load((pack_path / "pack.yaml").read_text()) or {}
+    except FileNotFoundError:
+        return {}
+    return cast(dict[str, Any], raw) if isinstance(raw, dict) else {}
+
+
+def required_pack_ids(manifest: dict[str, Any]) -> list[str]:
+    requires_block: dict[str, Any] | None = manifest.get("requires")
+    if isinstance(requires_block, dict):
+        raw: list[object] | None = requires_block.get("packs")
+        if isinstance(raw, list):
+            return [str(item) for item in raw]
+    return []
 
 
 def _as_list_map(raw: Any) -> dict[str, list[str]]:
@@ -35,7 +88,9 @@ def load_pack_index(path: Path) -> PackIndex:
     return PackIndex(base_packs=base_packs, languages=languages, features=features)
 
 
-def resolve_pack_ids(index: PackIndex, languages: list[str], features: list[str]) -> Result[list[str]]:
+def resolve_pack_ids(
+    index: PackIndex, languages: list[str], features: list[str]
+) -> Result[list[str]]:
     diagnostics: list[Diagnostic] = []
     packs: list[str] = []
     packs.extend(index.base_packs)

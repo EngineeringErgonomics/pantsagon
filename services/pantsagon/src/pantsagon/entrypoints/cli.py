@@ -13,7 +13,7 @@ from pantsagon.adapters.renderer.copier_renderer import CopierRenderer
 from pantsagon.adapters.workspace.filesystem import FilesystemWorkspace
 from pantsagon.application.add_service import add_service as add_service_use_case
 from pantsagon.application.init_repo import init_repo
-from pantsagon.application.resources import bundled_packs_root
+from pantsagon.application.pack_index import bundled_packs_root
 from pantsagon.application.result_serialization import serialize_result
 from pantsagon.application.validate_repo import validate_repo
 from pantsagon.domain.diagnostics import Diagnostic, Severity

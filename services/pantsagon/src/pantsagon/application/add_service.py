@@ -5,17 +5,22 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
-from pantsagon.application.pack_index import load_pack_index, resolve_pack_ids
+from pantsagon.application.pack_index import (
+    bundled_pack_path,
+    bundled_packs_root,
+    load_pack_index,
+    resolve_pack_ids,
+)
 from pantsagon.application.rendering import render_pack
 from pantsagon.application.repo_lock import (
     effective_strict,
+    lock_list,
     project_reserved_services,
     read_lock,
     validate_lock,
     validate_pin,
     write_lock,
 )
-from pantsagon.application.resources import bundled_packs_root
 from pantsagon.domain.diagnostics import Diagnostic, Severity
 from pantsagon.domain.naming import BUILTIN_RESERVED_SERVICES, validate_service_name
 from pantsagon.domain.pack import PackRef
@@ -50,7 +55,7 @@ def _resolve_pack_path(
     pack_id = str(entry.get("id") or "")
     source = str(entry.get("source") or "")
     if source == "bundled":
-        pack_path = bundled_packs_root() / pack_id.split(".")[-1]
+        pack_path = bundled_pack_path(pack_id)
         if not pack_path.exists():
             diagnostics.append(
                 Diagnostic(
@@ -192,7 +197,7 @@ def add_service(
         return Result(diagnostics=diagnostics)
 
     selection: dict[str, Any] = lock.get("selection", {})
-    existing_services: list[str] = selection.get("services", [])
+    existing_services = lock_list(selection.get("services"))
     if name in existing_services:
         diagnostics.append(
             Diagnostic(

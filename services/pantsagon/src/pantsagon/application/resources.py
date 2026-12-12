@@ -1,25 +1,17 @@
 """Locate the same bundled resources in a source tree, wheel, or Pants sandbox."""
 
-import os
 from pathlib import Path
 
+from pantsagon.application.pack_index import bundle_roots, bundled_packs_root
 
-def _resource_path(relative: str, stripped: str) -> Path:
-    buildroot = os.environ.get("PANTS_BUILDROOT")
-    roots = [Path(buildroot)] if buildroot else []
-    roots.extend(Path(__file__).resolve().parents)
-    roots.append(Path.cwd())
-    for root in roots:
-        # Pants strips source roots from resources when building a PEX.
-        for path in (root / relative, root / stripped):
-            if path.is_file():
-                return path
-    raise FileNotFoundError(f"Missing bundled resource: {relative}")
-
-
-def bundled_packs_root() -> Path:
-    return _resource_path("packs/_index.json", "_index.json").parent
+__all__ = ["bundled_packs_root", "schema_path"]
 
 
 def schema_path(name: str) -> Path:
-    return _resource_path(f"shared/contracts/schemas/{name}", f"schemas/{name}")
+    relative = Path("shared/contracts/schemas") / name
+    for root in bundle_roots():
+        # Pants strips source roots from resources when building a PEX.
+        for path in (root / relative, root / "schemas" / name):
+            if path.is_file():
+                return path
+    raise FileNotFoundError(f"Missing bundled resource: {relative}")

@@ -599,6 +599,24 @@
         
       
       
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Repo lock
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
       <a href="./" class="md-nav__link md-nav__link--active">
         
   
@@ -615,6 +633,36 @@
   
 
       </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#existing-repositories" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Existing repositories
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
       
     </li>
   
@@ -1628,6 +1676,25 @@
     
   
   
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#existing-repositories" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Existing repositories
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
 </nav>
                   </div>
                 </div>
@@ -1711,8 +1778,11 @@
 <p>In v1:</p>
 <ul>
 <li>pack versions are pinned and never auto-upgraded</li>
-<li><code>add service</code> updates the lock deterministically</li>
+<li><code>add-service</code> preserves the primary service in <code>resolved.answers</code> and adds the new package to <code>resolved.answers.service_packages</code></li>
 </ul>
+<h2 id="existing-repositories">Existing repositories<a class="headerlink" href="#existing-repositories" title="Permanent link">&para;</a></h2>
+<p>Run <code>pantsagon validate</code> after upgrading. Older releases could record multiple service names while rendering only the first service. If a service was never created, remove just its name from <code>selection.services</code> and run <code>pantsagon add-service &lt;name&gt; --lang python</code>. Restore accidentally deleted services from version control.</p>
+<p>Adding a service leaves existing source files, <code>pants.toml</code>, and CI workflows in place. To adopt the updated Pants and Docker templates, generate a separate repository with the same services and features, then compare its configuration and BUILD files with yours. Docker entrypoints now live under <code>services/&lt;name&gt;/src/&lt;package&gt;/entrypoints/main.py</code>. Keep any custom startup logic when moving the file.</p>
 
 
 

@@ -1795,6 +1795,13 @@ Run: <code>python scripts/generate_diagnostic_codes.py</code></p>
 <td>Fix invalid TOML in .pantsagon.toml.</td>
 </tr>
 <tr>
+<td><code>LOCK_SCHEMA_INVALID</code></td>
+<td><code>error</code></td>
+<td><code>lock.schema</code></td>
+<td>Repo lock does not match its schema.</td>
+<td>Check the section and value shown in the diagnostic.</td>
+</tr>
+<tr>
 <td><code>LOCK_SECTION_MISSING</code></td>
 <td><code>error</code></td>
 <td><code>lock.section</code></td>
@@ -1872,6 +1879,13 @@ Run: <code>python scripts/generate_diagnostic_codes.py</code></p>
 <td>Check Copier templates and inputs.</td>
 </tr>
 <tr>
+<td><code>PACK_SCHEMA_INVALID</code></td>
+<td><code>error</code></td>
+<td><code>pack.schema</code></td>
+<td>Invalid pack manifest or Copier configuration.</td>
+<td>Check the YAML and pack schema.</td>
+</tr>
+<tr>
 <td><code>REPO_LAYER_MISSING</code></td>
 <td><code>error</code></td>
 <td><code>repo.layer.exists</code></td>
@@ -1912,6 +1926,13 @@ Run: <code>python scripts/generate_diagnostic_codes.py</code></p>
 <td><code>naming.variable.format</code></td>
 <td>Variable name format is invalid.</td>
 <td>Use a valid identifier (letters, numbers, underscore) starting with a letter or underscore.</td>
+</tr>
+<tr>
+<td><code>WORKSPACE_FAILED</code></td>
+<td><code>error</code></td>
+<td><code>workspace.io</code></td>
+<td>Could not read or write workspace files.</td>
+<td>Check the project path and file permissions.</td>
 </tr>
 </tbody>
 </table>

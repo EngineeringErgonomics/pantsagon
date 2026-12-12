@@ -1699,16 +1699,11 @@
   
 
 
-<h1 id="pantsagon-add-service">pantsagon add service<a class="headerlink" href="#pantsagon-add-service" title="Permanent link">&para;</a></h1>
+<h1 id="pantsagon-add-service">pantsagon add-service<a class="headerlink" href="#pantsagon-add-service" title="Permanent link">&para;</a></h1>
 <p>Add a new service skeleton into an existing Pantsagon repo.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>pantsagon<span class="w"> </span>add<span class="w"> </span>service<span class="w"> </span>&lt;name&gt;<span class="w"> </span>--lang<span class="w"> </span>python
+<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>pantsagon<span class="w"> </span>add-service<span class="w"> </span>&lt;name&gt;<span class="w"> </span>--lang<span class="w"> </span>python
 </code></pre></div>
-<p>Optional:</p>
-<ul>
-<li><code>--feature openapi</code></li>
-<li><code>--feature docker</code></li>
-<li><code>--strict</code></li>
-</ul>
+<p>The service inherits the feature packs pinned in <code>.pantsagon.toml</code>. Use <code>--strict</code> to promote upgradeable warnings to errors or <code>--json</code> for a machine-readable result.</p>
 
 
 

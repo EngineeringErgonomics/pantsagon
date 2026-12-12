@@ -1845,15 +1845,14 @@
 </code></pre></div>
 <h2 id="add-a-service">Add a service<a class="headerlink" href="#add-a-service" title="Permanent link">&para;</a></h2>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="nb">cd</span><span class="w"> </span>my-repo
-<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>pantsagon<span class="w"> </span>add<span class="w"> </span>service<span class="w"> </span>billing<span class="w"> </span>--lang<span class="w"> </span>python<span class="w"> </span>--feature<span class="w"> </span>docker
+<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>pantsagon<span class="w"> </span>add-service<span class="w"> </span>billing<span class="w"> </span>--lang<span class="w"> </span>python
 </code></pre></div>
 <h2 id="validate">Validate<a class="headerlink" href="#validate" title="Permanent link">&para;</a></h2>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>pantsagon<span class="w"> </span>validate
-<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a>pantsagon<span class="w"> </span>validate<span class="w"> </span>--exec
 </code></pre></div>
 <ul>
 <li><code>validate</code> checks structure and manifests</li>
-<li><code>validate --exec</code> runs Pants goals (lint/check/test as configured)</li>
+<li>Run <code>pants lint ::</code>, <code>pants check ::</code> and <code>pants test ::</code> separately for Pants checks.</li>
 </ul>
 <p>See <strong>CLI -&gt; init</strong> for full flags and semantics.</p>
 

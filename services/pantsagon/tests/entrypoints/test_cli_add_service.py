@@ -32,3 +32,17 @@ def test_cli_add_service_renders_scoped_files(service_repo, monkeypatch):
         / "openapi"
         / "monitor-cost.yaml"
     ).exists()
+
+
+def test_cli_add_service_keeps_lock_on_output_conflict(service_repo, monkeypatch):
+    lock = service_repo / ".pantsagon.toml"
+    before = lock.read_bytes()
+    (service_repo / "services").write_text("reserved")
+    monkeypatch.chdir(service_repo)
+
+    result = CliRunner().invoke(app, ["add-service", "monitor-cost"])
+
+    assert result.exit_code == 3
+    assert "Expected a directory at output path: services" in result.output
+    assert lock.read_bytes() == before
+    assert (service_repo / "services").read_text() == "reserved"

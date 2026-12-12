@@ -1,11 +1,12 @@
 import contextlib
 import json as json_module
 import os
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from pathlib import Path
 
 import typer
 
+from pantsagon.adapters.errors import WorkspaceCommitError, WorkspaceRollbackError
 from pantsagon.adapters.pack_catalog.bundled import BundledPackCatalog
 from pantsagon.adapters.policy.pack_validator import PackPolicyEngine
 from pantsagon.adapters.renderer.copier_renderer import CopierRenderer
@@ -15,6 +16,7 @@ from pantsagon.application.init_repo import init_repo
 from pantsagon.application.pack_index import bundled_packs_root
 from pantsagon.application.result_serialization import serialize_result
 from pantsagon.application.validate_repo import validate_repo
+from pantsagon.domain.diagnostics import Diagnostic, Severity
 from pantsagon.domain.result import Result
 
 app = typer.Typer(add_completion=False)
@@ -41,6 +43,33 @@ def _finish(result: Result[None], command: str, args: list[str], as_json: bool) 
     raise typer.Exit(result.exit_code)
 
 
+def _run_generation(
+    command: str, args: list[str], as_json: bool, generate: Callable[[], Result[None]]
+) -> None:
+    try:
+        with _quiet_renderer(as_json):
+            result = generate()
+    except WorkspaceCommitError as exc:
+        incomplete = isinstance(exc, WorkspaceRollbackError)
+        diagnostic = Diagnostic(
+            code="WORKSPACE_ROLLBACK_INCOMPLETE"
+            if incomplete
+            else "WORKSPACE_COMMIT_FAILED",
+            rule="workspace.rollback" if incomplete else "workspace.commit",
+            severity=Severity.ERROR,
+            message=str(exc),
+            details=exc.details,
+            hint=exc.hint,
+            is_execution=True,
+        )
+        result = Result[None](diagnostics=[diagnostic])
+        if not as_json:
+            typer.echo(diagnostic.message, err=True)
+            if diagnostic.hint:
+                typer.echo(diagnostic.hint, err=True)
+    _finish(result, command, args, as_json)
+
+
 @app.command(hidden=True)
 def _noop() -> None:  # pyright: ignore[reportUnusedFunction]
     """Placeholder to keep Typer in group mode when only one command exists."""
@@ -64,8 +93,9 @@ def init(
     renderer_port = CopierRenderer()
     policy_engine = PackPolicyEngine()
     workspace = FilesystemWorkspace(repo)
-    with _quiet_renderer(json):
-        result = init_repo(
+
+    def generate() -> Result[None]:
+        return init_repo(
             repo,
             [lang],
             svc_list,
@@ -78,7 +108,8 @@ def init(
             augmented_coding=augmented_coding,
             strict=strict,
         )
-    _finish(result, "init", [str(repo)], json)
+
+    _run_generation("init", [str(repo)], json, generate)
 
 
 @app.command()
@@ -98,8 +129,9 @@ def add_service(
     renderer_port = CopierRenderer()
     policy_engine = PackPolicyEngine()
     workspace = FilesystemWorkspace(Path("."))
-    with _quiet_renderer(json):
-        result = add_service_use_case(
+
+    def generate() -> Result[None]:
+        return add_service_use_case(
             Path("."),
             name=name,
             lang=lang,
@@ -108,4 +140,5 @@ def add_service(
             policy_engine=policy_engine,
             workspace=workspace,
         )
-    _finish(result, "add-service", [name], json)
+
+    _run_generation("add-service", [name], json, generate)

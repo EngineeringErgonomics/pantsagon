@@ -22,18 +22,18 @@ backend_packages = [
 ]
 
 [source]
+# Keep bundled templates and schemas at their repository-relative paths in the
+# CLI. Only real source trees may strip their prefixes, never paths inside packs.
 root_patterns = [
-  "shared/**/src",
-  "services/**/src",
-  "tools/**/src",
-  "shared/**/tests",
-  "services/**/tests",
-  "tools/**/tests",
-  "tools/forbidden_imports",
-  "shared/**/contracts",
-  "packs",
-  "scripts",
-  "shared/contracts",
+  "/",
+  "/shared/**/src",
+  "/services/**/src",
+  "/tools/**/src",
+  "/shared/**/tests",
+  "/services/**/tests",
+  "/tools/**/tests",
+  "/tools/forbidden_imports",
+  "/scripts",
 ]
 
 [python]

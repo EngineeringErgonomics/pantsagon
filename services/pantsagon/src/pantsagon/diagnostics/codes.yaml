@@ -162,3 +162,15 @@ codes:
     rule: naming.variable.format
     message: Variable name format is invalid.
     hint: Use a valid identifier (letters, numbers, underscore) starting with a letter or underscore.
+
+  - code: WORKSPACE_COMMIT_FAILED
+    severity: error
+    rule: workspace.commit
+    message: Could not commit the generated files.
+    hint: Check output permissions and use regular files and directories at generated paths.
+
+  - code: WORKSPACE_ROLLBACK_INCOMPLETE
+    severity: error
+    rule: workspace.rollback
+    message: The workspace could not be fully restored.
+    hint: Review failed operations and restore originals from the reported backup directory before retrying.

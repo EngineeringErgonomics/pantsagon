@@ -10,6 +10,10 @@ from pantsagon.domain.result import Result
 LockDict = dict[str, Any]
 
 
+def lock_list(value: Any) -> list[Any]:
+    return list(value) if isinstance(value, list) else []
+
+
 def read_lock(path: Path) -> Result[LockDict]:
     if not path.exists():
         return Result(

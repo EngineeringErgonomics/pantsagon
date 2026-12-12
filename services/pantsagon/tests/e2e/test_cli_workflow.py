@@ -13,7 +13,8 @@ def _invoke(*args, expected=0):
     result = CliRunner().invoke(app, [*args, "--json"], catch_exceptions=False)
     payload = json.loads(result.stdout)
     assert result.exit_code == payload["exit_code"] == expected, payload
-    jsonschema.validate(payload, json.loads(schema_path("result.schema.v1.json").read_text()))
+    schema = json.loads(schema_path("result.schema.v1.json").read_text())
+    jsonschema.validate(payload, schema)
     return payload
 
 
@@ -89,7 +90,8 @@ def test_invalid_init_leaves_no_output(tmp_path, args, code):
 def test_init_rejects_mismatched_bundled_pack(tmp_path, monkeypatch):
     packs = shutil.copytree(bundled_packs_root(), tmp_path / "packs")
     manifest = packs / "python/pack.yaml"
-    manifest.write_text(manifest.read_text().replace("id: pantsagon.python", "id: local.other"))
+    original = manifest.read_text()
+    manifest.write_text(original.replace("id: pantsagon.python", "id: local.other"))
     monkeypatch.setenv("PANTS_BUILDROOT", str(tmp_path))
     repo = tmp_path / "project"
     result = _invoke("init", str(repo), "--lang", "python", expected=2)

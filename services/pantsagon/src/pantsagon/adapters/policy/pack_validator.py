@@ -77,8 +77,8 @@ def validate_pack_id(manifest: Manifest) -> list[Diagnostic]:
 
 def validate_feature_names(manifest: Manifest) -> list[Diagnostic]:
     diagnostics: list[Diagnostic] = []
-    provides = manifest.get("provides", {}) or {}
-    features = provides.get("features") if isinstance(provides, dict) else None
+    provides: dict[str, Any] | None = manifest.get("provides")
+    features: list[object] | None = provides.get("features") if isinstance(provides, dict) else None
     if not isinstance(features, list):
         return diagnostics
     for feature in features:

@@ -179,14 +179,16 @@ def effective_strict(cli_strict: bool | None, lock: LockDict | None) -> bool:
         return cli_strict
     if lock is None:
         return False
-    settings = lock.get("settings")
+    settings: LockDict | None = lock.get("settings")
     return isinstance(settings, dict) and settings.get("strict") is True
 
 
 def project_reserved_services(lock: LockDict | None) -> set[str]:
     if not lock:
         return set()
-    settings = lock.get("settings")
-    naming = settings.get("naming") if isinstance(settings, dict) else None
-    reserved = naming.get("reserved_services") if isinstance(naming, dict) else None
+    settings: LockDict | None = lock.get("settings")
+    naming: LockDict | None = settings.get("naming") if isinstance(settings, dict) else None
+    reserved: list[object] | None = (
+        naming.get("reserved_services") if isinstance(naming, dict) else None
+    )
     return {s for s in reserved if isinstance(s, str)} if isinstance(reserved, list) else set()

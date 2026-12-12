@@ -6,7 +6,7 @@ from pantsagon.application.pack_validation import validate_pack
 
 def test_schema_path_points_to_shared_contracts() -> None:
     root = Path(__file__).resolve().parents[4]
-    assert _schema_path(root).as_posix().endswith("shared/contracts/schemas/pack.schema.v1.json")
+    assert _schema_path(root) == root / "shared/contracts/schemas/pack.schema.v1.json"
 
 
 def test_manifest_schema_validation(tmp_path):

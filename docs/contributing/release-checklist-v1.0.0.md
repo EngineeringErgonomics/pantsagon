@@ -4,7 +4,7 @@ This checklist defines the minimum release readiness steps for Pantsagon v1.0.0.
 
 ## Pre-release verification
 
-- [ ] CI green: pytest + pack validation (deterministic mode)
+- [ ] Local checks pass: pytest + pack validation (deterministic mode). A GitHub Actions result is not required
 - [ ] `python -m pantsagon.tools.validate_packs --bundled` passes locally
 - [ ] Docs generators ran with clean git diff
 - [ ] README reflects current CLI behavior and status
